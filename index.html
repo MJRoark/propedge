@@ -2924,6 +2924,25 @@
         return reward * frac;
       }
 
+      // Exact expectancy-conserving Breakeven parameters derived from sampleLossMfe CDF.
+      // Ensures BE / +0.3R protection produces 0.000R fake alpha and only acts via DD physics.
+      function calcBeConservation(pWin, activeRR, beTriggerR, beLockOffset, mfeMeanFrac) {
+        if (mfeMeanFrac <= 0.01 || beTriggerR >= activeRR * 0.96 || beLockOffset >= beTriggerR || beLockOffset >= activeRR - 1e-6) {
+          return { active: false, clipProb: 0, saveAcceptProb: 0 };
+        }
+        const alpha = Math.max(0.4, (1 / mfeMeanFrac) - 1);
+        const x = beTriggerR / (activeRR * 0.96);
+        const pSaveRaw = Math.max(0, 1 - Math.pow(x, 1 / alpha));
+        if (pSaveRaw <= 1e-6) {
+          return { active: false, clipProb: 0, saveAcceptProb: 0 };
+        }
+        const rawClip = ((1 - pWin) * pSaveRaw * (1 + beLockOffset)) / (pWin * (activeRR - beLockOffset));
+        if (rawClip <= 0.95) {
+          return { active: true, clipProb: Math.max(0, rawClip), saveAcceptProb: 1.0 };
+        }
+        return { active: true, clipProb: 0.95, saveAcceptProb: 0.95 / rawClip };
+      }
+
       // Exact conditional probability that a winning trade gets liquidated mid-trade
       // by an Intraday Unrealized Trailing floor during an impulse-then-retest swing.
       // Mathematically 0 whenever r * (R + 1) <= currentBuffer (or floor is locked).
@@ -2942,8 +2961,9 @@
           return { killProb: 0, startMfe: 0, floorExcess: 0 };
         }
 
-        const pEodWin = risk / (risk + reward);
-        const pIntradayWin = (effRisk / currentBuffer) * Math.exp(-floorExcess / currentBuffer);
+        const remToTp = Number.isFinite(floorCap) ? Math.max(0, (prevEq + reward) - (floorCap + maxDD)) : 0;
+        const pEodWin = effRisk / (effRisk + reward);
+        const pIntradayWin = (effRisk / (maxDD + remToTp)) * Math.exp(-floorExcess / maxDD);
         const baseKillProb = Math.max(0, Math.min(0.95, 1 - (pIntradayWin / pEodWin)));
         const volScale = mfeMeanFrac / 0.35; // Realistic M1 iFVG (0.35) = 1.0x exact Brownian limit
         const killProb = Math.max(0, Math.min(0.95, 1 - Math.pow(1 - baseKillProb, volScale)));
@@ -2960,13 +2980,11 @@
         const minDays = cfg.evalMinDays;
         const maxTrDay = cfg.maxTradesDay;
         const comm = cfg.commSlippage;
-        const reward = risk * rr;
 
         const beOn = cfg.beTriggerToggle && isIntraday;
-        const beTrigAmt = cfg.beTriggerR * risk;
-        const beLockAmt = cfg.beLockOffset * risk;
-        // Realistic probability that an early BE stop clips a trade that would have won
-        const beClipProb = beOn ? Math.max(0.02, 0.34 * Math.exp(-1.7 * cfg.beTriggerR)) : 0;
+        const beParams = beOn
+          ? calcBeConservation(pWin, rr, cfg.beTriggerR, cfg.beLockOffset, cfg.mfeMeanFrac)
+          : { active: false, clipProb: 0, saveAcceptProb: 0 };
 
         let eq = 0;
         let peak = 0;
@@ -2994,13 +3012,20 @@
           }
 
           for (let tr = 0; tr < maxTrDay; tr++) {
+            const remBuf = eq - floor;
+            if (remBuf <= comm + 1e-6) {
+              return { passed: false, trades, days, finalEq: eq, log };
+            }
             if (dll > 0) {
               const remDll = dll + dayPnl;
               if (remDll <= comm + 1e-6) break;
               if (tr > 0 && remDll < risk + comm - 1e-6) break;
             }
             trades++;
-            const tradeRisk = dll > 0 ? Math.min(risk, Math.max(1, dll + dayPnl - comm)) : risk;
+            let tradeRisk = Math.min(risk, Math.max(1, remBuf - comm));
+            if (dll > 0) {
+              tradeRisk = Math.min(tradeRisk, Math.max(1, dll + dayPnl - comm));
+            }
             const tradeReward = tradeRisk * rr;
             const tradeBeTrig = cfg.beTriggerR * tradeRisk;
             const tradeBeLock = cfg.beLockOffset * tradeRisk;
@@ -3023,7 +3048,7 @@
                     peak = prevEq + mfe;
                     floor = Math.max(floor, peak - maxDD);
                   }
-                  if (beOn && mfe >= tradeBeTrig && prevEq + tradeBeLock > floor + 1e-6) {
+                  if (beParams.active && mfe >= tradeBeTrig && prevEq + tradeBeLock > floor + 1e-6) {
                     pnl = tradeBeLock - comm;
                     resTag = "BE SAVED";
                   } else {
@@ -3035,7 +3060,7 @@
               }
 
               if (!retestHandled) {
-                if (beOn && rand() < beClipProb) {
+                if (beParams.active && rand() < beParams.clipProb) {
                   mfe = tradeBeTrig;
                   if (isIntraday && prevEq + mfe > peak) {
                     peak = prevEq + mfe;
@@ -3059,7 +3084,7 @@
                 peak = prevEq + mfe;
                 floor = Math.max(floor, peak - maxDD);
               }
-              if (beOn && mfe >= tradeBeTrig) {
+              if (beParams.active && mfe >= tradeBeTrig && (beParams.saveAcceptProb >= 1 || rand() < beParams.saveAcceptProb)) {
                 pnl = tradeBeLock - comm;
                 resTag = "BE SAVED";
               } else {
@@ -3124,7 +3149,6 @@
         const safetyNet = cfg.safetyNet;
         const hasSafetyLock = safetyNet > 0;
         const lockFloor = cfg.lockFloor;
-        const maxPayout = cfg.maxPayout;
         const splitFrac = cfg.payoutSplit / 100;
         const firstPayoutReq = cfg.firstPayoutReq;
         const fundedDLL = cfg.fundedDLL;
@@ -3141,9 +3165,12 @@
         const pWin1to1 = effectiveWinRate(cfg, 1.0, true);
 
         const beOn = cfg.beTriggerToggle && isIntraday;
-        const beTrigAmt = cfg.beTriggerR * risk;
-        const beLockAmt = cfg.beLockOffset * risk;
-        const beClipProb = beOn ? Math.max(0.02, 0.34 * Math.exp(-1.7 * cfg.beTriggerR)) : 0;
+        const beParamsMain = beOn
+          ? calcBeConservation(pWinMain, rr, cfg.beTriggerR, cfg.beLockOffset, cfg.mfeMeanFrac)
+          : { active: false, clipProb: 0, saveAcceptProb: 0 };
+        const beParams1to1 = beOn
+          ? calcBeConservation(pWin1to1, 1.0, cfg.beTriggerR, cfg.beLockOffset, cfg.mfeMeanFrac)
+          : { active: false, clipProb: 0, saveAcceptProb: 0 };
 
         let eq = 0;
         let peak = 0;
@@ -3206,8 +3233,13 @@
           // If profit & consistency met and only qualifying days remain: take small smart qualifying trade
           if (profitReady && !daysReady) {
             if (minQualProfit > 0 && cycleQualDays < reqQualDays) {
-              const miniReward = Math.min(risk * rr, minQualProfit + comm + 10);
-              const miniRisk = miniReward / rr;
+              const remBufQual = eq - floor;
+              if (remBufQual <= comm + 1e-6) {
+                return { payouts, totalCash, firstPayoutCash, floorLocked, trades, busted: true, log };
+              }
+              const baseMiniReward = Math.min(risk * rr, minQualProfit + comm + 10);
+              const miniRisk = Math.min(baseMiniReward / rr, Math.max(1, remBufQual - comm));
+              const miniReward = miniRisk * rr;
               trades++;
               const prevEq = eq;
               const isWin = rand() < pWinMain;
@@ -3238,6 +3270,10 @@
           } else {
             // Normal trading session
             for (let tr = 0; tr < maxTrDay; tr++) {
+              const remBuf = eq - floor;
+              if (remBuf <= comm + 1e-6) {
+                return { payouts, totalCash, firstPayoutCash, floorLocked, trades, busted: true, log };
+              }
               if (fundedDLL > 0 && !fundedDLLHard) {
                 const remDll = fundedDLL + dayPnl;
                 if (remDll <= comm + 1e-6) break;
@@ -3247,10 +3283,30 @@
               const useCompressed = compressOn && !floorLocked;
               const activeRR = useCompressed ? 1.0 : rr;
               const activeP = useCompressed ? pWin1to1 : pWinMain;
-              const tradeRisk = (fundedDLL > 0 && !fundedDLLHard)
-                ? Math.min(risk, Math.max(1, fundedDLL + dayPnl - comm))
-                : risk;
+              let tradeRisk = Math.min(risk, Math.max(1, remBuf - comm));
+              if (fundedDLL > 0 && !fundedDLLHard) {
+                tradeRisk = Math.min(tradeRisk, Math.max(1, fundedDLL + dayPnl - comm));
+              }
               const reward = tradeRisk * activeRR;
+              let tradeP = activeP;
+              let hardDllTruncated = false;
+              let hardDllLoss = 0;
+              if (fundedDLL > 0 && fundedDLLHard) {
+                const remHardDll = fundedDLL + dayPnl;
+                if (tradeRisk + comm >= remHardDll - 1e-6) {
+                  hardDllTruncated = true;
+                  hardDllLoss = Math.max(0, remHardDll);
+                  const effHardRisk = Math.max(1, remHardDll - comm);
+                  if (effHardRisk < tradeRisk - 1e-6) {
+                    const effRR = reward / effHardRisk;
+                    const impliedExp = activeP * activeRR - (1 - activeP);
+                    tradeP = Math.min(0.96, Math.max(0.04, (1 + impliedExp) / (effRR + 1)));
+                  }
+                }
+              }
+              const activeBe = (beOn && !floorLocked && !hardDllTruncated)
+                ? (useCompressed ? beParams1to1 : beParamsMain)
+                : { active: false, clipProb: 0, saveAcceptProb: 0 };
               const tradeBeTrig = cfg.beTriggerR * tradeRisk;
               const tradeBeLock = cfg.beLockOffset * tradeRisk;
 
@@ -3258,7 +3314,7 @@
               let mfe = 0;
               let pnl = 0;
               let resTag = "LOSS";
-              const isWin = rand() < activeP;
+              const isWin = rand() < tradeP;
 
               if (isWin) {
                 let retestHandled = false;
@@ -3270,7 +3326,7 @@
                     const maxMfe = Math.max(minMfe, reward * 0.92);
                     mfe = minMfe + rand() * (maxMfe - minMfe);
                     updateFloor(prevEq + mfe);
-                    if (beOn && !floorLocked && mfe >= tradeBeTrig && prevEq + tradeBeLock > floor + 1e-6) {
+                    if (activeBe.active && mfe >= tradeBeTrig && prevEq + tradeBeLock > floor + 1e-6) {
                       pnl = tradeBeLock - comm;
                       resTag = "BE SAVED";
                     } else {
@@ -3282,7 +3338,7 @@
                 }
 
                 if (!retestHandled) {
-                  if (beOn && !floorLocked && rand() < beClipProb) {
+                  if (activeBe.active && rand() < activeBe.clipProb) {
                     mfe = Math.min(reward, tradeBeTrig);
                     if (isIntraday) updateFloor(prevEq + mfe);
                     pnl = tradeBeLock - comm;
@@ -3297,11 +3353,11 @@
               } else {
                 mfe = sampleLossMfe(reward, cfg.mfeMeanFrac, rand);
                 if (isIntraday && mfe > 0) updateFloor(prevEq + mfe);
-                if (beOn && !floorLocked && mfe >= tradeBeTrig) {
+                if (activeBe.active && mfe >= tradeBeTrig && (activeBe.saveAcceptProb >= 1 || rand() < activeBe.saveAcceptProb)) {
                   pnl = tradeBeLock - comm;
                   resTag = "BE SAVED";
                 } else {
-                  pnl = -(tradeRisk + comm);
+                  pnl = hardDllTruncated ? -hardDllLoss : -(tradeRisk + comm);
                   resTag = "LOSS";
                 }
               }
@@ -3699,12 +3755,18 @@
 
         // Conditional & absolute survival probabilities from Eval Start
         const pPass = evalRes.passRate;
-        const stages = [
-          { label: "Eval Start", pct: 1.0, sub: "100%", col: "#334155" },
-          { label: "Eval Pass", pct: pPass, sub: fmtPct(pPass, 1), col: "#06b6d4" },
-          { label: "Floor Lock", pct: pPass * fundedRes.lockRate, sub: `${fmtPct(fundedRes.lockRate, 0)} of PA`, col: "#0ea5e9" },
-          { label: "Payout #1", pct: pPass * fundedRes.pay1Rate, sub: `${fmtPct(fundedRes.pay1Rate, 0)} of PA`, col: "#10b981" }
-        ];
+        const stages = cfg.instantFunded
+          ? [
+              { label: "Instant Start", pct: 1.0, sub: "100%", col: "#06b6d4" },
+              { label: "Floor Lock", pct: fundedRes.lockRate, sub: `${fmtPct(fundedRes.lockRate, 0)} of PA`, col: "#0ea5e9" },
+              { label: "Payout #1", pct: fundedRes.pay1Rate, sub: `${fmtPct(fundedRes.pay1Rate, 0)} of PA`, col: "#10b981" }
+            ]
+          : [
+              { label: "Eval Start", pct: 1.0, sub: "100%", col: "#334155" },
+              { label: "Eval Pass", pct: pPass, sub: fmtPct(pPass, 1), col: "#06b6d4" },
+              { label: "Floor Lock", pct: pPass * fundedRes.lockRate, sub: `${fmtPct(fundedRes.lockRate, 0)} of PA`, col: "#0ea5e9" },
+              { label: "Payout #1", pct: pPass * fundedRes.pay1Rate, sub: `${fmtPct(fundedRes.pay1Rate, 0)} of PA`, col: "#10b981" }
+            ];
         if (cfg.maxPayouts >= 2) {
           stages.push({ label: "Payout #2", pct: pPass * fundedRes.pay2Rate, sub: `${fmtPct(fundedRes.pay2Rate, 0)} of PA`, col: "#34d399" });
         }
@@ -3834,7 +3896,7 @@
 
         ctx.fillStyle = "#64748b";
         ctx.font = "10px -apple-system, Inter, sans-serif";
-        ctx.fillText("Evals + Act", cx1, baseY + 30);
+        ctx.fillText(cfg.instantFunded ? "Upfront Fee" : "Evals + Act", cx1, baseY + 30);
         ctx.fillText("Pay 1 + Pay 2+", cx2, baseY + 30);
         ctx.fillText(netEv >= 0 ? "Surplus" : "Deficit", cx3, baseY + 30);
       }
@@ -3849,7 +3911,7 @@
       function runOptimizerGrid() {
         const cfg = getConfig();
         const constExp = $("constExpToggle").checked;
-        const gridRuns = 450;
+        const gridRuns = 1000;
 
         $("optFormulaBadge").textContent = constExp
           ? `Constant Expectancy: p(R) = (1 + ${cfg.liveExpR.toFixed(3)}) / (R + 1)`
@@ -3860,9 +3922,11 @@
           ? { risk: cfg.evalRisk, rr: cfg.baseRR, costToFund: cfg.activationFee, passRate: 1.0, legal: true }
           : { risk: cfg.evalRisk, rr: cfg.baseRR, costToFund: Infinity, passRate: 0, legal: true };
         const evalGrid = [];
+        const bestEvalByRow = [];
         for (let r = 0; !cfg.instantFunded && r < OPT_RRS.length; r++) {
           const rr = OPT_RRS[r];
           const row = [];
+          let rowBestEval = { risk: cfg.evalRisk, rr, costToFund: Infinity, passRate: 0, legal: true };
           for (let c = 0; c < OPT_EVAL_RISKS.length; c++) {
             const risk = OPT_EVAL_RISKS[c];
             const violatesDll = cfg.evalDLL > 0 && risk > cfg.evalDLL;
@@ -3878,20 +3942,25 @@
             if (!legal) {
               cell = { risk, rr, legal: false, lockReason, isIntradayTrap: false, freshKillProb: 0, maxSwing, passRate: 0, costToFund: Infinity, pWin: effectiveWinRate(cfg, rr, constExp) };
             } else {
-              const res = runEvalBatch(cfg, risk, rr, gridRuns, r * 37 + c * 13, 0, constExp);
+              const res = runEvalBatch(cfg, risk, rr, gridRuns, 0, 0, constExp);
               cell = { risk, rr, legal: true, lockReason: "", isIntradayTrap, freshKillProb, maxSwing, passRate: res.passRate, costToFund: res.costToFund, pWin: res.pWin };
               if (cell.costToFund < bestEval.costToFund) bestEval = cell;
+              if (cell.costToFund < rowBestEval.costToFund) rowBestEval = cell;
             }
             row.push(cell);
           }
           evalGrid.push(row);
+          bestEvalByRow.push(rowBestEval);
         }
 
-        // 2. Scan Funded Grid
-        let bestFunded = { risk: cfg.fundedRisk, rr: cfg.baseRR, expTotalCash: -1, pay1Rate: 0, netEv: -Infinity, legal: true };
+        // 2. Scan Funded Grid (paired with same-R:R Eval cost for realistic single-R:R Net EV)
+        let bestFunded = { risk: cfg.fundedRisk, rr: cfg.baseRR, expTotalCash: -1, pay1Rate: 0, netEv: -Infinity, legal: true, pairedEval: bestEval };
         const fundedGrid = [];
         for (let r = 0; r < OPT_RRS.length; r++) {
           const rr = OPT_RRS[r];
+          const rowEval = cfg.instantFunded
+            ? { risk: cfg.evalRisk, rr, costToFund: cfg.activationFee, passRate: 1.0, legal: true }
+            : (bestEvalByRow[r] || bestEval);
           const row = [];
           for (let c = 0; c < OPT_FUNDED_RISKS.length; c++) {
             const risk = OPT_FUNDED_RISKS[c];
@@ -3916,8 +3985,8 @@
             if (!legal) {
               cell = { risk, rr, legal: false, lockReason, isIntradayTrap: false, freshKillProb: 0, maxSwing, pay1Rate: 0, expTotalCash: 0, netEv: -Infinity, pWin: effectiveWinRate(cfg, rr, constExp) };
             } else {
-              const res = runFundedBatch(cfg, risk, rr, gridRuns, r * 53 + c * 19, 0, constExp);
-              const netEv = res.expTotalCash - bestEval.costToFund;
+              const res = runFundedBatch(cfg, risk, rr, gridRuns, 0, 0, constExp);
+              const netEv = res.expTotalCash - rowEval.costToFund;
               cell = {
                 risk,
                 rr,
@@ -3929,7 +3998,8 @@
                 pay1Rate: res.pay1Rate,
                 expTotalCash: res.expTotalCash,
                 netEv,
-                costToFund: bestEval.costToFund,
+                costToFund: rowEval.costToFund,
+                pairedEval: rowEval,
                 pWin: res.pWin
               };
               if (cell.netEv > bestFunded.netEv) bestFunded = cell;
@@ -3939,7 +4009,7 @@
           fundedGrid.push(row);
         }
 
-        appState.lastOpt = { evalGrid, fundedGrid, bestEval, bestFunded, cfg, constExp };
+        appState.lastOpt = { evalGrid, fundedGrid, bestEval, bestFunded, bestEvalByRow, cfg, constExp };
         renderHeatmapTable();
       }
 
@@ -4053,9 +4123,9 @@
               return;
             }
             // Adjust win rate cleanly if constant-expectancy is on so the user's skill stays preserved at the new R:R
-            if (constExp && Math.abs(cell.rr - cfg.baseRR) > 0.01) {
+            if (!cfg.lockBreakeven && constExp && Math.abs(cell.rr - cfg.baseRR) > 0.01) {
               $("baseRR").value = cell.rr;
-              $("winRate").value = (cell.pWin * 100).toFixed(1);
+              $("winRate").value = parseFloat((cell.pWin * 100).toFixed(2));
             } else {
               $("baseRR").value = cell.rr;
             }
@@ -4068,12 +4138,13 @@
         });
 
         // Update Summary Card
+        const pairedEval = bestFunded.pairedEval || bestEval;
         if (cfg.instantFunded) {
           $("optBestEval").textContent = "Instant Funded";
           $("optBestEvalSub").textContent = `Eval bypassed | Upfront ${fmtMoney(cfg.activationFee)}`;
         } else {
-          $("optBestEval").textContent = `${fmtMoney(bestEval.risk)} @ ${bestEval.rr}R`;
-          $("optBestEvalSub").textContent = `Pass ${fmtPct(bestEval.passRate, 1)} | Cost ${fmtMoney(bestEval.costToFund)}`;
+          $("optBestEval").textContent = `${fmtMoney(pairedEval.risk)} @ ${pairedEval.rr}R`;
+          $("optBestEvalSub").textContent = `Pass ${fmtPct(pairedEval.passRate, 1)} | Cost ${fmtMoney(pairedEval.costToFund)}`;
         }
         $("optBestFunded").textContent = `${fmtMoney(bestFunded.risk)} @ ${bestFunded.rr}R`;
         $("optBestFundedSub").textContent = `1st Pay ${fmtPct(bestFunded.pay1Rate, 1)} | Cash ${fmtMoney(bestFunded.expTotalCash)}`;
@@ -4533,11 +4604,29 @@
             }
 
             nets[c] = totNet;
-            feeBurns[c] = totFees;
             sumNet += totNet;
             if (totCash <= 0.01) zeroPayCnt++;
-            // Wipeout if worst upfront fee burn (or negative net) exceeds dedicated bankroll budget
-            if (totFees > bankroll || totNet < -bankroll) wipeoutCnt++;
+            if (cfg.instantFunded) {
+              // Simulate consecutive reloads until landing 1st payout (single slot vs correlated N-batch)
+              const batchCost = mode === "independent" ? cfg.activationFee : cfg.activationFee * N;
+              const poolRef = mode === "copyLow" ? lowPool : optPool;
+              let spent = 0;
+              let gotPaid = false;
+              for (let attempt = 0; attempt < 60; attempt++) {
+                spent += batchCost;
+                const p = poolRef[Math.floor(rand() * POOL)];
+                if (p.paid > 0) {
+                  gotPaid = true;
+                  break;
+                }
+              }
+              feeBurns[c] = spent;
+              if (!gotPaid || spent > bankroll) wipeoutCnt++;
+            } else {
+              feeBurns[c] = totFees;
+              // Wipeout if worst upfront fee burn (or negative net) exceeds dedicated bankroll budget
+              if (totFees > bankroll || totNet < -bankroll) wipeoutCnt++;
+            }
           }
 
           const sortedNets = Array.from(nets).sort((a, b) => a - b);
@@ -4888,17 +4977,18 @@
         $("applyOptimalBtn").addEventListener("click", () => {
           if (!appState.lastOpt) return;
           const { bestEval, bestFunded, constExp, cfg } = appState.lastOpt;
-          if (!cfg.instantFunded) $("evalRisk").value = bestEval.risk;
+          const pairedEval = bestFunded.pairedEval || bestEval;
+          if (!cfg.instantFunded) $("evalRisk").value = pairedEval.risk;
           $("fundedRisk").value = bestFunded.risk;
           $("baseRR").value = bestFunded.rr;
-          if (constExp && Math.abs(bestFunded.rr - cfg.baseRR) > 0.01) {
+          if (!cfg.lockBreakeven && constExp && Math.abs(bestFunded.rr - cfg.baseRR) > 0.01) {
             const pNew = effectiveWinRate(cfg, bestFunded.rr, true);
-            $("winRate").value = (pNew * 100).toFixed(1);
+            $("winRate").value = parseFloat((pNew * 100).toFixed(2));
           }
           runAllAnalytics(false);
           toast(cfg.instantFunded
             ? `Applied Optimal Funded: ${fmtMoney(bestFunded.risk)} @ ${bestFunded.rr}R`
-            : `Applied Optimal: Eval ${fmtMoney(bestEval.risk)} | Funded ${fmtMoney(bestFunded.risk)} @ ${bestFunded.rr}R`);
+            : `Applied Optimal: Eval ${fmtMoney(pairedEval.risk)} | Funded ${fmtMoney(bestFunded.risk)} @ ${bestFunded.rr}R`);
         });
 
         // Tab 3: Playback & Quick A/B Toggles
