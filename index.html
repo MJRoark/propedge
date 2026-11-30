@@ -323,6 +323,22 @@
       border-radius: var(--radius-md);
       overflow: hidden;
     }
+    .accordion.disabled-phase {
+      opacity: 0.45;
+    }
+    .accordion.disabled-phase .acc-body {
+      pointer-events: none;
+    }
+    .phase-badge {
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      color: var(--amber);
+      letter-spacing: 0.04em;
+    }
 
     .acc-header {
       width: 100%;
@@ -1342,6 +1358,9 @@
       <button type="button" class="preset-pill" data-preset="mffu">
         MFFU 50K <span class="preset-chip">Builder</span>
       </button>
+      <button type="button" class="preset-pill" data-preset="apexInstant">
+        Apex 50K Instant <span class="preset-chip">$197 Promo</span>
+      </button>
     </div>
 
     <div class="header-actions">
@@ -1369,7 +1388,22 @@
         </button>
         <div class="acc-body">
           <div class="field-grid">
-            <div class="field">
+            <div class="field field-full">
+              <div class="switch-box">
+                <div>
+                  <div class="switch-title">
+                    <span>Instant Funded (Bypass Eval)</span>
+                    <button type="button" class="tip-btn" data-tip-title="Instant Funded Account Mode" data-tip="Skips the evaluation phase completely (100% pass rate, $0 eval burn) and treats the Activation/Upfront Fee as your one-time entry cost." data-tip-ex="Example: Enable for Apex $50K Instant Sim ($197 promo) or any direct-to-funded program.">?</button>
+                  </div>
+                  <div class="switch-sub">Skip evals; use Upfront Fee as total cost</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="instantFundedToggle" />
+                  <span class="switch-track"></span>
+                </label>
+              </div>
+            </div>
+            <div class="field" id="evalFeeField">
               <div class="field-label">
                 <span class="label-text">Eval Cost
                   <button type="button" class="tip-btn" data-tip-title="Evaluation Fee ($)" data-tip="Out-of-pocket cost for each evaluation challenge attempt. Directly scales your expected cost to reach a funded account via (Eval Cost ÷ Pass Rate)." data-tip-ex="Example: Apex $10 promo cuts evaluation burn by 90% vs. $100 regular pricing, turning marginal setups strongly +EV.">?</button>
@@ -1382,8 +1416,8 @@
             </div>
             <div class="field">
               <div class="field-label">
-                <span class="label-text">Activation Fee
-                  <button type="button" class="tip-btn" data-tip-title="Funded Activation Fee ($)" data-tip="One-time PA/XFA activation fee charged only after passing an evaluation. Adds a fixed cost to every funded lifecycle." data-tip-ex="Example: $75 on Apex Legacy promo, $149 on Topstep XFA, $0 on MyFundedFutures Builder.">?</button>
+                <span class="label-text"><span id="actFeeLabelText">Activation Fee</span>
+                  <button type="button" class="tip-btn" data-tip-title="Funded Activation / Upfront Fee ($)" data-tip="One-time PA/XFA activation fee charged after passing an eval—or the full upfront purchase price when Instant Funded mode is active." data-tip-ex="Example: $75 on Apex Legacy promo, $197 upfront on Apex Instant Sim promo, $149 on Topstep XFA.">?</button>
                 </span>
               </div>
               <div class="input-wrap">
@@ -1431,14 +1465,22 @@
               </div>
               <input type="range" id="simCount" min="1000" max="5000" step="500" value="2000" />
             </div>
+            <div class="field field-full">
+              <div class="field-label">
+                <span class="label-text">Stepped Payout Caps (Optional CSV)
+                  <button type="button" class="tip-btn" data-tip-title="Tiered Payout Cap Schedule ($)" data-tip="Comma-separated max withdrawal caps by payout number (last value repeats for later cycles). Leave blank to use Max Payout Cap for every cycle." data-tip-ex="Example: Enter 1500,1750,2000 for Apex Instant Sim ($1,500 on P1, $1,750 on P2, $2,000 on P3+).">?</button>
+                </span>
+              </div>
+              <input type="text" id="payoutSchedule" placeholder="Blank = Max Payout Cap (e.g. 1500,1750,2000)" value="" />
+            </div>
           </div>
         </div>
       </div>
 
       <!-- ACCORDION 2: EVALUATION RULES -->
-      <div class="accordion open">
+      <div class="accordion open" id="evalAccordion">
         <button type="button" class="acc-header">
-          <span class="acc-header-left"><span>02</span> Evaluation Rules</span>
+          <span class="acc-header-left"><span>02</span> Evaluation Rules <span class="phase-badge" id="evalBypassBadge" style="display:none;">BYPASSED</span></span>
           <span class="acc-chevron">&#9662;</span>
         </button>
         <div class="acc-body">
@@ -1590,6 +1632,53 @@
               <div class="input-wrap">
                 <span class="input-prefix">$</span>
                 <input type="number" id="minQualProfit" class="has-prefix" min="0" max="2000" step="25" value="50" />
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-label">
+                <span class="label-text">1st Payout Goal
+                  <button type="button" class="tip-btn" data-tip-title="Explicit 1st Payout Profit Goal ($, 0 = Auto)" data-tip="Overrides the default Safety Net payout formula when a firm requires a specific profit milestone for Payout #1 separate from where the drawdown locks." data-tip-ex="Example: Set $4,500 for Apex Instant Sim ($4,500 required for $1,500 P1 while DD locks independently). Leave 0 for standard Apex/Topstep formulas.">?</button>
+                </span>
+              </div>
+              <div class="input-wrap">
+                <span class="input-prefix">$</span>
+                <input type="number" id="firstPayoutGoal" class="has-prefix" min="0" max="50000" step="100" value="0" />
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-label">
+                <span class="label-text">Next Payout Goal
+                  <button type="button" class="tip-btn" data-tip-title="Subsequent Payout Profit Goal ($, 0 = Auto)" data-tip="New net profit required per cycle for Payout #2+. Leave 0 to default to the cycle's payout cap." data-tip-ex="Example: Set $3,000 for Apex Instant Sim (requires +$3,000 new profit to unlock $1,750 on P2 and $2,000 on P3+).">?</button>
+                </span>
+              </div>
+              <div class="input-wrap">
+                <span class="input-prefix">$</span>
+                <input type="number" id="nextPayoutGoal" class="has-prefix" min="0" max="50000" step="100" value="0" />
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-label">
+                <span class="label-text">Funded DLL
+                  <button type="button" class="tip-btn" data-tip-title="Funded Daily Loss Limit ($, 0 = None)" data-tip="Maximum daily loss allowed in the funded account. Acts as a daily session pause unless Hard-Breach DLL is enabled." data-tip-ex="Example: $1,000 on Apex Instant Sim (with Hard-Breach ON).">?</button>
+                </span>
+              </div>
+              <div class="input-wrap">
+                <span class="input-prefix">$</span>
+                <input type="number" id="fundedDLL" class="has-prefix" min="0" max="20000" step="50" value="0" />
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-label">
+                <span class="label-text">Hard-Breach DLL
+                  <button type="button" class="tip-btn" data-tip-title="Hard-Breach Funded DLL" data-tip="When ON, hitting the Funded Daily Loss Limit permanently closes the funded account instead of pausing trading until tomorrow." data-tip-ex="Example: ON for Apex Instant Sim ($1,000 hard breach). Two $500 losses + commissions kills the account permanently.">?</button>
+                </span>
+              </div>
+              <div class="switch-box" style="padding:5px 9px; height:33px;">
+                <span class="switch-sub" style="margin:0; font-size:0.7rem;">Closes acct</span>
+                <label class="switch">
+                  <input type="checkbox" id="fundedDLLHard" />
+                  <span class="switch-track"></span>
+                </label>
               </div>
             </div>
           </div>
@@ -2355,6 +2444,12 @@
       const PRESETS = {
         apexLegacy: {
           name: "Apex 50K Legacy ($10 Promo)",
+          instantFunded: false,
+          payoutSchedule: "",
+          firstPayoutGoal: 0,
+          nextPayoutGoal: 0,
+          fundedDLL: 0,
+          fundedDLLHard: false,
           evalFee: 10,
           activationFee: 75,
           payoutSplit: 100,
@@ -2389,6 +2484,12 @@
         },
         apexEod: {
           name: "Apex 50K EOD (2026)",
+          instantFunded: false,
+          payoutSchedule: "",
+          firstPayoutGoal: 0,
+          nextPayoutGoal: 0,
+          fundedDLL: 0,
+          fundedDLLHard: false,
           evalFee: 40,
           activationFee: 85,
           payoutSplit: 100,
@@ -2423,6 +2524,12 @@
         },
         topstep: {
           name: "Topstep 50K Combine/XFA (2026)",
+          instantFunded: false,
+          payoutSchedule: "",
+          firstPayoutGoal: 0,
+          nextPayoutGoal: 0,
+          fundedDLL: 0,
+          fundedDLLHard: false,
           evalFee: 49,
           activationFee: 149,
           payoutSplit: 90,
@@ -2457,6 +2564,12 @@
         },
         mffu: {
           name: "MyFundedFutures 50K Builder (2026)",
+          instantFunded: false,
+          payoutSchedule: "",
+          firstPayoutGoal: 0,
+          nextPayoutGoal: 0,
+          fundedDLL: 0,
+          fundedDLLHard: false,
           evalFee: 97,
           activationFee: 0,
           payoutSplit: 80,
@@ -2481,6 +2594,46 @@
           evalRisk: 1000,
           fundedRisk: 750,
           maxTradesDay: 2,
+          commSlippage: 12,
+          mfeVolatility: "realistic",
+          beTriggerToggle: false,
+          beTriggerR: 1.15,
+          beLockOffset: "0",
+          compress1to1Toggle: false,
+          winRetestToggle: true
+        },
+        apexInstant: {
+          name: "Apex 50K Instant Sim ($197 Promo)",
+          instantFunded: true,
+          evalFee: 0,
+          activationFee: 197,
+          payoutSplit: 100,
+          maxPayout: 2000,
+          payoutSchedule: "1500,1750,2000",
+          maxPayouts: 3,
+          simCount: 2000,
+          evalTarget: 3000,
+          evalDD: 1500,
+          evalDDType: "intraday",
+          evalDLL: 0,
+          evalConsistency: 0,
+          evalMinDays: 1,
+          fundedDD: 1500,
+          fundedDDType: "intraday",
+          safetyNet: 1600,
+          firstPayoutGoal: 4500,
+          nextPayoutGoal: 3000,
+          fundedDLL: 1000,
+          fundedDLLHard: true,
+          fundedConsistency: 55,
+          maeCap: 0,
+          fundedMinDays: 2,
+          minQualProfit: 0,
+          winRate: 40,
+          baseRR: 1.5,
+          evalRisk: 600,
+          fundedRisk: 600,
+          maxTradesDay: 1,
           commSlippage: 12,
           mfeVolatility: "realistic",
           beTriggerToggle: false,
@@ -2568,16 +2721,29 @@
       // -----------------------------------------------------------------------
       // 5. READ & SYNC CONFIGURATION
       // -----------------------------------------------------------------------
+      function getPayoutCap(cfg, payoutIdx) {
+        if (cfg.payoutCaps && cfg.payoutCaps.length > 0) {
+          return cfg.payoutCaps[Math.min(payoutIdx, cfg.payoutCaps.length - 1)];
+        }
+        return cfg.maxPayout;
+      }
+
       function getConfig() {
         const n = (id, fb) => {
           const v = parseFloat($(id).value);
           return Number.isFinite(v) ? v : fb;
         };
+        const rawSched = ($("payoutSchedule") ? $("payoutSchedule").value : "").trim();
+        const payoutCaps = rawSched
+          ? rawSched.split(",").map((s) => parseFloat(s.trim())).filter((v) => Number.isFinite(v) && v >= 100)
+          : [];
         const cfg = {
+          instantFunded: $("instantFundedToggle").checked,
           evalFee: Math.max(0, n("evalFee", 10)),
           activationFee: Math.max(0, n("activationFee", 75)),
           payoutSplit: Math.min(100, Math.max(10, n("payoutSplit", 100))),
           maxPayout: Math.max(100, n("maxPayout", 2000)),
+          payoutCaps,
           maxPayouts: Math.max(1, Math.min(6, Math.round(n("maxPayouts", 3)))),
           simCount: Math.max(500, Math.min(5000, Math.round(n("simCount", 2000)))),
 
@@ -2591,6 +2757,10 @@
           fundedDD: Math.max(100, n("fundedDD", 2500)),
           fundedDDType: $("fundedDDType").value,
           safetyNet: Math.max(0, n("safetyNet", 2600)),
+          firstPayoutGoal: Math.max(0, n("firstPayoutGoal", 0)),
+          nextPayoutGoal: Math.max(0, n("nextPayoutGoal", 0)),
+          fundedDLL: Math.max(0, n("fundedDLL", 0)),
+          fundedDLLHard: $("fundedDLLHard").checked,
           fundedConsistency: Math.min(100, Math.max(0, n("fundedConsistency", 30))),
           maeCap: Math.max(0, n("maeCap", 750)),
           fundedMinDays: Math.max(1, Math.round(n("fundedMinDays", 8))),
@@ -2620,12 +2790,13 @@
         const p0 = cfg.winRate / 100;
         cfg.liveExpR = cfg.lockBreakeven ? 0 : (p0 * cfg.baseRR - (1 - p0));
 
-        // Payout 1 profit requirement:
-        // If safetyNet === 0 (Topstep 50% withdrawable model): need 2x maxPayout
-        // If safetyNet > 0 (Apex/MFFU buffer model): safetyNet + max(0, maxPayout - 500)
-        cfg.firstPayoutReq = cfg.safetyNet > 0
-          ? cfg.safetyNet + Math.max(0, cfg.maxPayout - 500)
-          : cfg.maxPayout * 2;
+        // Payout 1 profit requirement (explicit override takes precedence over legacy auto-formula)
+        const cap1 = getPayoutCap(cfg, 0);
+        cfg.firstPayoutReq = cfg.firstPayoutGoal > 0
+          ? cfg.firstPayoutGoal
+          : (cfg.safetyNet > 0
+              ? cfg.safetyNet + Math.max(0, cap1 - 500)
+              : cap1 * 2);
 
         // Permanent floor level once safety net triggers
         cfg.lockFloor = cfg.safetyNet > 0
@@ -2650,15 +2821,18 @@
         if (!p) return;
         appState.activePreset = key;
         const fields = [
-          "evalFee", "activationFee", "payoutSplit", "maxPayout", "maxPayouts", "simCount",
+          "evalFee", "activationFee", "payoutSplit", "maxPayout", "payoutSchedule", "maxPayouts", "simCount",
           "evalTarget", "evalDD", "evalDDType", "evalDLL", "evalConsistency", "evalMinDays",
-          "fundedDD", "fundedDDType", "safetyNet", "fundedConsistency", "maeCap",
+          "fundedDD", "fundedDDType", "safetyNet", "firstPayoutGoal", "nextPayoutGoal",
+          "fundedDLL", "fundedConsistency", "maeCap",
           "fundedMinDays", "minQualProfit", "winRate", "baseRR", "evalRisk", "fundedRisk",
           "maxTradesDay", "commSlippage", "mfeVolatility", "beTriggerR", "beLockOffset"
         ];
         fields.forEach((f) => {
           if ($(f) && p[f] !== undefined) $(f).value = p[f];
         });
+        $("instantFundedToggle").checked = !!p.instantFunded;
+        $("fundedDLLHard").checked = !!p.fundedDLLHard;
         $("beTriggerToggle").checked = !!p.beTriggerToggle;
         $("compress1to1Toggle").checked = !!p.compress1to1Toggle;
         $("winRetestToggle").checked = p.winRetestToggle !== false;
@@ -2696,6 +2870,33 @@
         $("beTriggerRVal").textContent = cfg.beTriggerR.toFixed(2) + "R";
         $("beLevelWrap").style.display = cfg.beTriggerToggle ? "flex" : "none";
         $("beLockWrap").style.display = cfg.beTriggerToggle ? "flex" : "none";
+
+        // Instant Funded UI state (bypass Eval controls & switch tabs away from Eval)
+        const evalAcc = $("evalAccordion");
+        if (evalAcc) evalAcc.classList.toggle("disabled-phase", cfg.instantFunded);
+        if ($("evalBypassBadge")) $("evalBypassBadge").style.display = cfg.instantFunded ? "inline-block" : "none";
+        $("evalFee").disabled = cfg.instantFunded;
+        if ($("evalFeeField")) $("evalFeeField").style.opacity = cfg.instantFunded ? "0.42" : "";
+        if ($("actFeeLabelText")) $("actFeeLabelText").textContent = cfg.instantFunded ? "Upfront Fee" : "Activation Fee";
+
+        const evalOptBtn = document.querySelector('[data-opt-phase="eval"]');
+        const evalPbBtn = document.querySelector('[data-pb-phase="eval"]');
+        [evalOptBtn, evalPbBtn].forEach((b) => {
+          if (!b) return;
+          b.disabled = cfg.instantFunded;
+          b.style.opacity = cfg.instantFunded ? "0.38" : "";
+          b.style.pointerEvents = cfg.instantFunded ? "none" : "";
+        });
+        if (cfg.instantFunded) {
+          if (appState.optPhase === "eval") {
+            appState.optPhase = "funded";
+            document.querySelectorAll("[data-opt-phase]").forEach((b) => b.classList.toggle("active", b.dataset.optPhase === "funded"));
+          }
+          if (appState.pbPhase === "eval") {
+            appState.pbPhase = "funded";
+            document.querySelectorAll("[data-pb-phase]").forEach((b) => b.classList.toggle("active", b.dataset.pbPhase === "funded"));
+          }
+        }
 
         const expR = cfg.liveExpR;
         const elR = $("liveExpR");
@@ -2922,6 +3123,8 @@
         const maxPayout = cfg.maxPayout;
         const splitFrac = cfg.payoutSplit / 100;
         const firstPayoutReq = cfg.firstPayoutReq;
+        const fundedDLL = cfg.fundedDLL;
+        const fundedDLLHard = cfg.fundedDLLHard;
         const consFrac = cfg.fundedConsistency > 0 ? cfg.fundedConsistency / 100 : 1.0;
         const minDays = cfg.fundedMinDays;
         const minQualProfit = cfg.minQualProfit;
@@ -2982,10 +3185,12 @@
           totalDays++;
           cycleDays++;
           let dayPnl = 0;
+          const curPayoutCap = getPayoutCap(cfg, payouts);
+          const nextGoalProfit = cfg.nextPayoutGoal > 0 ? cfg.nextPayoutGoal : curPayoutCap;
 
           const baseCycleTarget = payouts === 0
             ? firstPayoutReq
-            : Math.max(cycleStartEq + maxPayout, floor + maxPayout + 150);
+            : Math.max(cycleStartEq + nextGoalProfit, floor + curPayoutCap + 150);
           const cycleProfit = eq - cycleStartEq;
           const effTargetProfit = consFrac < 0.999
             ? Math.max(baseCycleTarget - cycleStartEq, cycleBestDay / consFrac)
@@ -3018,6 +3223,10 @@
               eq += pnl;
               dayPnl += pnl;
               if (record) log.push({ t: trades, day: totalDays, res: tag, mfe, pnl, eq, fl: floor, locked: floorLocked, payout: false });
+              if (fundedDLL > 0 && fundedDLLHard && dayPnl <= -fundedDLL + 1e-6) {
+                if (record) log[log.length - 1].res = "DLL BREACH";
+                return { payouts, totalCash, firstPayoutCash, floorLocked, trades, busted: true, log };
+              }
               if (eq <= floor + 1e-6) {
                 return { payouts, totalCash, firstPayoutCash, floorLocked, trades, busted: true, log };
               }
@@ -3025,6 +3234,7 @@
           } else {
             // Normal trading session
             for (let tr = 0; tr < maxTrDay; tr++) {
+              if (fundedDLL > 0 && !fundedDLLHard && dayPnl <= -fundedDLL + 1e-6) break;
               trades++;
               const useCompressed = compressOn && !floorLocked;
               const activeRR = useCompressed ? 1.0 : rr;
@@ -3078,7 +3288,11 @@
                   pnl = beLockAmt - comm;
                   resTag = "BE SAVED";
                 } else {
-                  pnl = -(risk + comm);
+                  let rawLoss = risk + comm;
+                  if (fundedDLL > 0 && !fundedDLLHard && dayPnl - rawLoss < -fundedDLL) {
+                    rawLoss = Math.max(0, dayPnl + fundedDLL);
+                  }
+                  pnl = -rawLoss;
                   resTag = "LOSS";
                 }
               }
@@ -3088,6 +3302,10 @@
 
               if (record) {
                 log.push({ t: trades, day: totalDays, res: resTag, mfe, pnl, eq, fl: floor, locked: floorLocked, payout: false });
+              }
+              if (fundedDLL > 0 && fundedDLLHard && dayPnl <= -fundedDLL + 1e-6) {
+                if (record) log[log.length - 1].res = "DLL BREACH";
+                return { payouts, totalCash, firstPayoutCash, floorLocked, trades, busted: true, log };
               }
 
               if (eq <= floor + 1e-6) {
@@ -3125,16 +3343,16 @@
 
           if (curCycProf >= curReqProf - 1e-6 && eq >= baseCycleTarget - 1e-6 && cycleDays >= minDays && cycleQualDays >= reqQualDays) {
             payouts++;
-            const netCash = maxPayout * splitFrac;
+            const netCash = curPayoutCap * splitFrac;
             totalCash += netCash;
             if (payouts === 1) firstPayoutCash = netCash;
-            eq -= maxPayout;
+            eq -= curPayoutCap;
             if (!hasSafetyLock) {
               floorLocked = true;
               floor = Math.max(floor, 0);
             }
             if (record) {
-              log.push({ t: trades, day: totalDays, res: `PAYOUT #${payouts}`, mfe: 0, pnl: -maxPayout, eq, fl: floor, locked: floorLocked, payout: true });
+              log.push({ t: trades, day: totalDays, res: `PAYOUT #${payouts}`, mfe: 0, pnl: -curPayoutCap, eq, fl: floor, locked: floorLocked, payout: true });
             }
             cycleStartEq = eq;
             cycleBestDay = 0;
@@ -3150,8 +3368,11 @@
       // 7. BATCH MONTE CARLO RUNNERS
       // -----------------------------------------------------------------------
       function runEvalBatch(cfg, risk, rr, runs, seedOff = 0, keepSamples = 0, constExp = true) {
-        const rand = mulberry32(appState.seed + 107 + seedOff);
         const pWin = effectiveWinRate(cfg, rr, constExp);
+        if (cfg.instantFunded) {
+          return { passRate: 1.0, costToFund: cfg.activationFee, avgPassTrades: 0, pWin, samples: [] };
+        }
+        const rand = mulberry32(appState.seed + 107 + seedOff);
         let passes = 0;
         let sumTrades = 0;
         const samples = [];
@@ -3254,21 +3475,27 @@
         $("kpiNetEv").textContent = Number.isFinite(netEv) ? fmtMoney(netEv, true) : "Bust";
         $("kpiNetEv").className = "kpi-val " + (isPos ? "text-emerald" : "text-rose");
         $("kpiNetEvCard").className = "kpi-card " + (isPos ? "pos" : "neg");
-        $("kpiEvPerEval").textContent = "EV/Eval: " + fmtMoney(evPerEval, true);
+        $("kpiEvPerEval").textContent = (cfg.instantFunded ? "EV/Acct: " : "EV/Eval: ") + fmtMoney(evPerEval, true);
 
         $("kpiRoi").textContent = Number.isFinite(roi) ? ((roi >= 0 ? "+" : "") + (roi * 100).toFixed(0) + "%") : "-100%";
         $("kpiRoi").className = "kpi-val " + (roi >= 0 ? "text-emerald" : "text-rose");
         $("kpiRoiCard").className = "kpi-card " + (roi >= 0 ? "pos" : "neg");
         $("kpiPerDollar").textContent = Number.isFinite(roi) ? `${roi >= 0 ? "+" : ""}$${roi.toFixed(2)} / $1 fee` : "—";
 
-        $("kpiPassRate").textContent = fmtPct(evalRes.passRate, 1);
-        const avgEvals = evalRes.passRate > 0 ? 1 / evalRes.passRate : Infinity;
-        $("kpiAvgEvals").textContent = Number.isFinite(avgEvals) ? `~${avgEvals.toFixed(1)} evals/PA` : "∞ evals";
-
-        $("kpiFundCost").textContent = Number.isFinite(evalRes.costToFund) ? fmtMoney(evalRes.costToFund) : "∞";
-        $("kpiEvalPortion").textContent = Number.isFinite(avgEvals)
-          ? `Evals: ${fmtMoney(avgEvals * cfg.evalFee)} + Act: ${fmtMoney(cfg.activationFee)}`
-          : "Pass rate too low";
+        if (cfg.instantFunded) {
+          $("kpiPassRate").textContent = "Instant";
+          $("kpiAvgEvals").textContent = "Eval bypassed";
+          $("kpiFundCost").textContent = fmtMoney(cfg.activationFee);
+          $("kpiEvalPortion").textContent = "One-Time Upfront Fee";
+        } else {
+          $("kpiPassRate").textContent = fmtPct(evalRes.passRate, 1);
+          const avgEvals = evalRes.passRate > 0 ? 1 / evalRes.passRate : Infinity;
+          $("kpiAvgEvals").textContent = Number.isFinite(avgEvals) ? `~${avgEvals.toFixed(1)} evals/PA` : "∞ evals";
+          $("kpiFundCost").textContent = Number.isFinite(evalRes.costToFund) ? fmtMoney(evalRes.costToFund) : "∞";
+          $("kpiEvalPortion").textContent = Number.isFinite(avgEvals)
+            ? `Evals: ${fmtMoney(avgEvals * cfg.evalFee)} + Act: ${fmtMoney(cfg.activationFee)}`
+            : "Pass rate too low";
+        }
 
         $("kpiPay1Rate").textContent = fmtPct(fundedRes.pay1Rate, 1);
         $("kpiLockRate").textContent = `Safety Lock: ${fmtPct(fundedRes.lockRate, 1)}`;
@@ -3300,12 +3527,28 @@
           });
         }
 
-        // 2. DLL Check
-        if (cfg.evalDLL > 0 && cfg.evalRisk > cfg.evalDLL) {
+        // 2. DLL Check (Eval)
+        if (!cfg.instantFunded && cfg.evalDLL > 0 && cfg.evalRisk > cfg.evalDLL) {
           alerts.push({
             type: "error",
             icon: "&#9888;",
             html: `<strong>Eval DLL Violation:</strong> Eval Risk (${fmtMoney(cfg.evalRisk)}) exceeds Daily Loss Limit (${fmtMoney(cfg.evalDLL)}).`
+          });
+        }
+
+        // 2b. Funded DLL Check (Soft & Hard Breach)
+        const fundedTradeLoss = cfg.fundedRisk + cfg.commSlippage;
+        if (cfg.fundedDLL > 0 && fundedTradeLoss >= cfg.fundedDLL) {
+          alerts.push({
+            type: "error",
+            icon: "&#9888;",
+            html: `<strong>Funded DLL Breach:</strong> Single loss with fees (${fmtMoney(fundedTradeLoss)}) breaches the ${fmtMoney(cfg.fundedDLL)} ${cfg.fundedDLLHard ? "Hard-Breach " : ""}Funded DLL.`
+          });
+        } else if (cfg.fundedDLL > 0 && cfg.fundedDLLHard && fundedTradeLoss * cfg.maxTradesDay >= cfg.fundedDLL) {
+          alerts.push({
+            type: "warn",
+            icon: "&#9888;",
+            html: `<strong>Hard-Breach DLL Multi-Loss Trap:</strong> ${cfg.maxTradesDay} full losses (${fmtMoney(fundedTradeLoss * cfg.maxTradesDay)}) permanently closes the account under the ${fmtMoney(cfg.fundedDLL)} Hard DLL. Cap Max Trades/Day to 1 or lower Funded Risk.`
           });
         }
 
@@ -3325,7 +3568,7 @@
 
         // 4. Eval Consistency Inflation Trap
         const evalWin = cfg.evalRisk * cfg.baseRR;
-        if (cfg.evalConsistency > 0) {
+        if (!cfg.instantFunded && cfg.evalConsistency > 0) {
           const maxSafeEvalDay = cfg.evalTarget * (cfg.evalConsistency / 100);
           if (evalWin > maxSafeEvalDay + 1) {
             const inflatedEval = evalWin / (cfg.evalConsistency / 100);
@@ -3348,13 +3591,26 @@
 
         // 5b. Full-Send Intraday Retest Trap Warning: r(R+1) > D
         const evalMaxSwing = cfg.evalRisk * (cfg.baseRR + 1);
-        if (cfg.evalDDType === "intraday" && cfg.winRetestPhysics && evalMaxSwing > cfg.evalDD + 1) {
+        if (!cfg.instantFunded && cfg.evalDDType === "intraday" && cfg.winRetestPhysics && evalMaxSwing > cfg.evalDD + 1) {
           const safeMaxRisk = Math.floor(cfg.evalDD / (cfg.baseRR + 1));
           const killInfo = calcWinRetestKillProb(cfg.evalRisk, cfg.evalRisk * cfg.baseRR, 0, 0, -cfg.evalDD, cfg.evalDD, Infinity, cfg.mfeMeanFrac);
           alerts.push({
             type: "warn",
             icon: "&#9888;",
             html: `<strong>Intraday Eval Retest Trap:</strong> Max trade swing r(R+1) = <strong>${fmtMoney(evalMaxSwing)}</strong> exceeds your ${fmtMoney(cfg.evalDD)} Intraday DD (~${fmtPct(killInfo.killProb, 1)} fresh-account win liquidation risk). Max mid-trade immune risk at ${cfg.baseRR}R is <strong>${fmtMoney(safeMaxRisk)}</strong>.`
+          });
+        }
+
+        // 5c. Funded Intraday Retest Trap Warning: r(R+1) > Funded DD
+        const fundedMaxSwing = cfg.fundedRisk * (cfg.baseRR + 1);
+        if (cfg.fundedDDType === "intraday" && cfg.winRetestPhysics && fundedMaxSwing > cfg.fundedDD + 1) {
+          const safeMaxFunded = Math.floor(cfg.fundedDD / (cfg.baseRR + 1));
+          const fFloorCap = cfg.safetyNet > 0 ? cfg.lockFloor : 0;
+          const fKill = calcWinRetestKillProb(cfg.fundedRisk, cfg.fundedRisk * cfg.baseRR, 0, 0, -cfg.fundedDD, cfg.fundedDD, fFloorCap, cfg.mfeMeanFrac);
+          alerts.push({
+            type: "warn",
+            icon: "&#9888;",
+            html: `<strong>Funded Intraday Retest Trap:</strong> Max swing r(R+1) = <strong>${fmtMoney(fundedMaxSwing)}</strong> exceeds your ${fmtMoney(cfg.fundedDD)} Funded Intraday DD (~${fmtPct(fKill.killProb, 1)} fresh-account win liquidation risk). Max mid-trade immune risk at ${cfg.baseRR}R is <strong>${fmtMoney(safeMaxFunded)}</strong>.`
           });
         }
 
@@ -3385,7 +3641,9 @@
         $("verdictHeadline").innerHTML = isPos
           ? `<span class="text-emerald">&#10004; Positive Structural EV (${fmtMoney(netEv, true)} / Funded Cycle)</span>`
           : `<span class="text-rose">&#9888; Negative EV Structure (${fmtMoney(netEv, true)} / Funded Cycle)</span>`;
-        $("verdictBaselineTag").textContent = `Random-Walk e^(-T/D): ${fmtPct(rwEval, 1)} | Your Eval Pass: ${fmtPct(evalRes.passRate, 1)} (${passDiff >= 0 ? "+" : ""}${passDiff.toFixed(1)} pts)`;
+        $("verdictBaselineTag").textContent = cfg.instantFunded
+          ? `P1 Goal/DD Ratio: ${(cfg.firstPayoutReq / cfg.fundedDD).toFixed(2)}x | 1st Payout Rate: ${fmtPct(fundedRes.pay1Rate, 1)}`
+          : `Random-Walk e^(-T/D): ${fmtPct(rwEval, 1)} | Your Eval Pass: ${fmtPct(evalRes.passRate, 1)} (${passDiff >= 0 ? "+" : ""}${passDiff.toFixed(1)} pts)`;
 
         // Identify #1 bottleneck
         let bottleneck = "";
@@ -3401,7 +3659,10 @@
           bottleneck = `Even with ${cfg.liveExpR <= 0.005 ? "zero live-market edge" : `a modest +${cfg.liveExpR.toFixed(3)}R live edge`}, the call-option fee asymmetry (${fmtMoney(evalRes.costToFund)} cost vs. ${fmtMoney(fundedRes.expTotalCash)} expected cash) delivers <strong>+${(roi * 100).toFixed(0)}% ROI</strong>. Focus next on Tab 4 to avoid copy-trading correlation wipeouts.`;
         }
 
-        $("verdictBody").innerHTML = `Your evaluation sizing (${fmtMoney(cfg.evalRisk)} @ ${cfg.baseRR}R) passes at <strong>${fmtPct(evalRes.passRate, 1)}</strong> versus the continuous small-bet baseline of <strong>${fmtPct(rwEval, 1)}</strong>. Once funded, <strong>${fmtPct(fundedRes.pay1Rate, 1)}</strong> of accounts reach Payout #1 and average <strong>${fundedRes.avgPayouts.toFixed(2)}</strong> lifetime payouts. ${bottleneck}`;
+        const leadText = cfg.instantFunded
+          ? `Instant Funded mode skips evaluations for a flat <strong>${fmtMoney(cfg.activationFee)}</strong> upfront fee. At ${fmtMoney(cfg.fundedRisk)} @ ${cfg.baseRR}R, <strong>${fmtPct(fundedRes.pay1Rate, 1)}</strong> of accounts clear the ${fmtMoney(cfg.firstPayoutReq)} Payout #1 goal and average <strong>${fundedRes.avgPayouts.toFixed(2)}</strong> lifetime payouts.`
+          : `Your evaluation sizing (${fmtMoney(cfg.evalRisk)} @ ${cfg.baseRR}R) passes at <strong>${fmtPct(evalRes.passRate, 1)}</strong> versus the continuous small-bet baseline of <strong>${fmtPct(rwEval, 1)}</strong>. Once funded, <strong>${fmtPct(fundedRes.pay1Rate, 1)}</strong> of accounts reach Payout #1 and average <strong>${fundedRes.avgPayouts.toFixed(2)}</strong> lifetime payouts.`;
+        $("verdictBody").innerHTML = `${leadText} ${bottleneck}`;
       }
 
       // -----------------------------------------------------------------------
@@ -3488,7 +3749,7 @@
         const { ctx, w, h } = prepCanvas(canvas, 250);
         const { cfg, evalRes, fundedRes, netEv } = sim;
 
-        const evalCostPortion = evalRes.passRate > 0 ? cfg.evalFee / evalRes.passRate : 0;
+        const evalCostPortion = cfg.instantFunded ? 0 : (evalRes.passRate > 0 ? cfg.evalFee / evalRes.passRate : 0);
         const actCost = cfg.activationFee;
         const totalCost = Number.isFinite(evalRes.costToFund) ? evalRes.costToFund : 0;
         const pay1 = fundedRes.expPay1Cash;
@@ -3573,7 +3834,7 @@
       // 11. TAB 2: JJ SIMON 2D RISK x R:R OPTIMIZER HEATMAP
       // -----------------------------------------------------------------------
       const OPT_EVAL_RISKS = [250, 500, 750, 1000, 1250, 1500, 2000, 2500];
-      const OPT_FUNDED_RISKS = [150, 250, 350, 500, 650, 750, 1000, 1250, 1500];
+      const OPT_FUNDED_RISKS = [150, 250, 350, 500, 600, 750, 1000, 1250, 1500];
       const OPT_RRS = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
 
       function runOptimizerGrid() {
@@ -3585,10 +3846,12 @@
           ? `Constant Expectancy: p(R) = (1 + ${cfg.liveExpR.toFixed(3)}) / (R + 1)`
           : `Fixed Win Rate Mode: ${cfg.winRate.toFixed(1)}% across all R:R`;
 
-        // 1. Scan Eval Grid (allows full-send up to risk === evalDD so intraday traps are visible)
-        let bestEval = { risk: cfg.evalRisk, rr: cfg.baseRR, costToFund: Infinity, passRate: 0, legal: true };
+        // 1. Scan Eval Grid (skip when Instant Funded is active)
+        let bestEval = cfg.instantFunded
+          ? { risk: cfg.evalRisk, rr: cfg.baseRR, costToFund: cfg.activationFee, passRate: 1.0, legal: true }
+          : { risk: cfg.evalRisk, rr: cfg.baseRR, costToFund: Infinity, passRate: 0, legal: true };
         const evalGrid = [];
-        for (let r = 0; r < OPT_RRS.length; r++) {
+        for (let r = 0; !cfg.instantFunded && r < OPT_RRS.length; r++) {
           const rr = OPT_RRS[r];
           const row = [];
           for (let c = 0; c < OPT_EVAL_RISKS.length; c++) {
@@ -3624,9 +3887,14 @@
           for (let c = 0; c < OPT_FUNDED_RISKS.length; c++) {
             const risk = OPT_FUNDED_RISKS[c];
             const violatesMae = cfg.maeCap > 0 && risk > cfg.maeCap;
+            const violatesFundedDll = cfg.fundedDLL > 0 && (risk + cfg.commSlippage) >= cfg.fundedDLL;
             const exceedsDD = risk >= cfg.fundedDD;
-            const legal = !violatesMae && !exceedsDD;
-            const lockReason = violatesMae ? `Breaches ${fmtMoney(cfg.maeCap)} MAE Cap` : (exceedsDD ? "Exceeds Funded DD" : "");
+            const legal = !violatesMae && !violatesFundedDll && !exceedsDD;
+            const lockReason = violatesMae
+              ? `Breaches ${fmtMoney(cfg.maeCap)} MAE Cap`
+              : (violatesFundedDll
+                  ? `Breaches ${fmtMoney(cfg.fundedDLL)} ${cfg.fundedDLLHard ? "Hard " : ""}Funded DLL`
+                  : (exceedsDD ? "Exceeds Funded DD" : ""));
             const maxSwing = risk * (rr + 1);
             const floorCap = cfg.safetyNet > 0 ? cfg.lockFloor : 0;
             const isIntradayTrap = legal && cfg.fundedDDType === "intraday" && cfg.winRetestPhysics && maxSwing > cfg.fundedDD + 1;
@@ -3667,7 +3935,7 @@
       function renderHeatmapTable() {
         if (!appState.lastOpt) return;
         const { evalGrid, fundedGrid, bestEval, bestFunded, cfg, constExp } = appState.lastOpt;
-        const isEval = appState.optPhase === "eval";
+        const isEval = !cfg.instantFunded && appState.optPhase === "eval";
         const risks = isEval ? OPT_EVAL_RISKS : OPT_FUNDED_RISKS;
         const grid = isEval ? evalGrid : fundedGrid;
         const best = isEval ? bestEval : bestFunded;
@@ -3789,8 +4057,13 @@
         });
 
         // Update Summary Card
-        $("optBestEval").textContent = `${fmtMoney(bestEval.risk)} @ ${bestEval.rr}R`;
-        $("optBestEvalSub").textContent = `Pass ${fmtPct(bestEval.passRate, 1)} | Cost ${fmtMoney(bestEval.costToFund)}`;
+        if (cfg.instantFunded) {
+          $("optBestEval").textContent = "Instant Funded";
+          $("optBestEvalSub").textContent = `Eval bypassed | Upfront ${fmtMoney(cfg.activationFee)}`;
+        } else {
+          $("optBestEval").textContent = `${fmtMoney(bestEval.risk)} @ ${bestEval.rr}R`;
+          $("optBestEvalSub").textContent = `Pass ${fmtPct(bestEval.passRate, 1)} | Cost ${fmtMoney(bestEval.costToFund)}`;
+        }
         $("optBestFunded").textContent = `${fmtMoney(bestFunded.risk)} @ ${bestFunded.rr}R`;
         $("optBestFundedSub").textContent = `1st Pay ${fmtPct(bestFunded.pay1Rate, 1)} | Cash ${fmtMoney(bestFunded.expTotalCash)}`;
         $("optBestEv").textContent = fmtMoney(bestFunded.netEv, true);
@@ -4029,7 +4302,7 @@
         body.innerHTML = slice.map((pt, idx) => {
           const isHead = idx === 0;
           const resCls = pt.res.includes("WIN") || pt.res.includes("PAYOUT") ? "text-emerald"
-            : (pt.res.includes("BE") ? "text-cyan" : (pt.res.includes("LOSS") || pt.res.includes("BUST") ? "text-rose" : "text-secondary"));
+            : (pt.res.includes("BE") ? "text-cyan" : (pt.res.includes("LOSS") || pt.res.includes("BUST") || pt.res.includes("BREACH") ? "text-rose" : "text-secondary"));
           const buf = pt.eq - pt.fl;
           return `
             <tr class="${isHead ? "active-row" : ""}">
@@ -4190,6 +4463,11 @@
         // Build realistic single-cycle outcome pools (eval attempts until funded -> funded lifecycle)
         const pMain = effectiveWinRate(cfg, cfg.baseRR, true);
         const sampleOneAccountCycle = (evalR, fundR) => {
+          if (cfg.instantFunded) {
+            const fees = cfg.activationFee;
+            const fr = simulateFundedPath(cfg, fundR, cfg.baseRR, pMain, rand, false);
+            return { net: fr.totalCash - fees, cash: fr.totalCash, fees, paid: fr.payouts > 0 ? 1 : 0 };
+          }
           let fees = 0;
           let tries = 0;
           while (tries < 60) {
@@ -4599,7 +4877,7 @@
         $("applyOptimalBtn").addEventListener("click", () => {
           if (!appState.lastOpt) return;
           const { bestEval, bestFunded, constExp, cfg } = appState.lastOpt;
-          $("evalRisk").value = bestEval.risk;
+          if (!cfg.instantFunded) $("evalRisk").value = bestEval.risk;
           $("fundedRisk").value = bestFunded.risk;
           $("baseRR").value = bestFunded.rr;
           if (constExp && Math.abs(bestFunded.rr - cfg.baseRR) > 0.01) {
@@ -4607,7 +4885,9 @@
             $("winRate").value = (pNew * 100).toFixed(1);
           }
           runAllAnalytics(false);
-          toast(`Applied Optimal: Eval ${fmtMoney(bestEval.risk)} | Funded ${fmtMoney(bestFunded.risk)} @ ${bestFunded.rr}R`);
+          toast(cfg.instantFunded
+            ? `Applied Optimal Funded: ${fmtMoney(bestFunded.risk)} @ ${bestFunded.rr}R`
+            : `Applied Optimal: Eval ${fmtMoney(bestEval.risk)} | Funded ${fmtMoney(bestFunded.risk)} @ ${bestFunded.rr}R`);
         });
 
         // Tab 3: Playback & Quick A/B Toggles
