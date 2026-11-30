@@ -2488,7 +2488,7 @@
           payoutSchedule: "",
           firstPayoutGoal: 0,
           nextPayoutGoal: 0,
-          fundedDLL: 0,
+          fundedDLL: 1000,
           fundedDLLHard: false,
           evalFee: 40,
           activationFee: 85,
@@ -2994,8 +2994,16 @@
           }
 
           for (let tr = 0; tr < maxTrDay; tr++) {
-            if (dll > 0 && dayPnl <= -dll + 1e-6) break;
+            if (dll > 0) {
+              const remDll = dll + dayPnl;
+              if (remDll <= comm + 1e-6) break;
+              if (tr > 0 && remDll < risk + comm - 1e-6) break;
+            }
             trades++;
+            const tradeRisk = dll > 0 ? Math.min(risk, Math.max(1, dll + dayPnl - comm)) : risk;
+            const tradeReward = tradeRisk * rr;
+            const tradeBeTrig = cfg.beTriggerR * tradeRisk;
+            const tradeBeLock = cfg.beLockOffset * tradeRisk;
 
             const prevEq = eq;
             let pnl = 0;
@@ -3006,17 +3014,17 @@
             if (isWin) {
               let retestHandled = false;
               if (isIntraday && cfg.winRetestPhysics) {
-                const retest = calcWinRetestKillProb(risk, reward, prevEq, peak, floor, maxDD, Infinity, cfg.mfeMeanFrac);
+                const retest = calcWinRetestKillProb(tradeRisk, tradeReward, prevEq, peak, floor, maxDD, Infinity, cfg.mfeMeanFrac);
                 if (retest.killProb > 0 && rand() < retest.killProb) {
-                  const minMfe = Math.max(retest.startMfe, reward * 0.25);
-                  const maxMfe = Math.max(minMfe, reward * 0.92);
+                  const minMfe = Math.max(retest.startMfe, tradeReward * 0.25);
+                  const maxMfe = Math.max(minMfe, tradeReward * 0.92);
                   mfe = minMfe + rand() * (maxMfe - minMfe);
                   if (prevEq + mfe > peak) {
                     peak = prevEq + mfe;
                     floor = Math.max(floor, peak - maxDD);
                   }
-                  if (beOn && mfe >= beTrigAmt && prevEq + beLockAmt > floor + 1e-6) {
-                    pnl = beLockAmt - comm;
+                  if (beOn && mfe >= tradeBeTrig && prevEq + tradeBeLock > floor + 1e-6) {
+                    pnl = tradeBeLock - comm;
                     resTag = "BE SAVED";
                   } else {
                     pnl = (floor - prevEq) - comm;
@@ -3028,38 +3036,34 @@
 
               if (!retestHandled) {
                 if (beOn && rand() < beClipProb) {
-                  mfe = beTrigAmt;
+                  mfe = tradeBeTrig;
                   if (isIntraday && prevEq + mfe > peak) {
                     peak = prevEq + mfe;
                     floor = Math.max(floor, peak - maxDD);
                   }
-                  pnl = beLockAmt - comm;
+                  pnl = tradeBeLock - comm;
                   resTag = "BE CLIP";
                 } else {
-                  mfe = reward;
+                  mfe = tradeReward;
                   if (isIntraday && prevEq + mfe > peak) {
                     peak = prevEq + mfe;
                     floor = Math.max(floor, peak - maxDD);
                   }
-                  pnl = reward - comm;
+                  pnl = tradeReward - comm;
                   resTag = "WIN";
                 }
               }
             } else {
-              mfe = sampleLossMfe(reward, cfg.mfeMeanFrac, rand);
+              mfe = sampleLossMfe(tradeReward, cfg.mfeMeanFrac, rand);
               if (isIntraday && mfe > 0 && prevEq + mfe > peak) {
                 peak = prevEq + mfe;
                 floor = Math.max(floor, peak - maxDD);
               }
-              if (beOn && mfe >= beTrigAmt) {
-                pnl = beLockAmt - comm;
+              if (beOn && mfe >= tradeBeTrig) {
+                pnl = tradeBeLock - comm;
                 resTag = "BE SAVED";
               } else {
-                let rawLoss = risk + comm;
-                if (dll > 0 && dayPnl - rawLoss < -dll) {
-                  rawLoss = Math.max(0, dayPnl + dll);
-                }
-                pnl = -rawLoss;
+                pnl = -(tradeRisk + comm);
                 resTag = "LOSS";
               }
             }
@@ -3234,12 +3238,21 @@
           } else {
             // Normal trading session
             for (let tr = 0; tr < maxTrDay; tr++) {
-              if (fundedDLL > 0 && !fundedDLLHard && dayPnl <= -fundedDLL + 1e-6) break;
+              if (fundedDLL > 0 && !fundedDLLHard) {
+                const remDll = fundedDLL + dayPnl;
+                if (remDll <= comm + 1e-6) break;
+                if (tr > 0 && remDll < risk + comm - 1e-6) break;
+              }
               trades++;
               const useCompressed = compressOn && !floorLocked;
               const activeRR = useCompressed ? 1.0 : rr;
               const activeP = useCompressed ? pWin1to1 : pWinMain;
-              const reward = risk * activeRR;
+              const tradeRisk = (fundedDLL > 0 && !fundedDLLHard)
+                ? Math.min(risk, Math.max(1, fundedDLL + dayPnl - comm))
+                : risk;
+              const reward = tradeRisk * activeRR;
+              const tradeBeTrig = cfg.beTriggerR * tradeRisk;
+              const tradeBeLock = cfg.beLockOffset * tradeRisk;
 
               const prevEq = eq;
               let mfe = 0;
@@ -3251,14 +3264,14 @@
                 let retestHandled = false;
                 if (isIntraday && !floorLocked && cfg.winRetestPhysics) {
                   const floorCap = hasSafetyLock ? lockFloor : 0;
-                  const retest = calcWinRetestKillProb(risk, reward, prevEq, peak, floor, maxDD, floorCap, cfg.mfeMeanFrac);
+                  const retest = calcWinRetestKillProb(tradeRisk, reward, prevEq, peak, floor, maxDD, floorCap, cfg.mfeMeanFrac);
                   if (retest.killProb > 0 && rand() < retest.killProb) {
                     const minMfe = Math.max(retest.startMfe, reward * 0.25);
                     const maxMfe = Math.max(minMfe, reward * 0.92);
                     mfe = minMfe + rand() * (maxMfe - minMfe);
                     updateFloor(prevEq + mfe);
-                    if (beOn && !floorLocked && mfe >= beTrigAmt && prevEq + beLockAmt > floor + 1e-6) {
-                      pnl = beLockAmt - comm;
+                    if (beOn && !floorLocked && mfe >= tradeBeTrig && prevEq + tradeBeLock > floor + 1e-6) {
+                      pnl = tradeBeLock - comm;
                       resTag = "BE SAVED";
                     } else {
                       pnl = (floor - prevEq) - comm;
@@ -3270,9 +3283,9 @@
 
                 if (!retestHandled) {
                   if (beOn && !floorLocked && rand() < beClipProb) {
-                    mfe = Math.min(reward, beTrigAmt);
+                    mfe = Math.min(reward, tradeBeTrig);
                     if (isIntraday) updateFloor(prevEq + mfe);
-                    pnl = beLockAmt - comm;
+                    pnl = tradeBeLock - comm;
                     resTag = "BE CLIP";
                   } else {
                     mfe = reward;
@@ -3284,15 +3297,11 @@
               } else {
                 mfe = sampleLossMfe(reward, cfg.mfeMeanFrac, rand);
                 if (isIntraday && mfe > 0) updateFloor(prevEq + mfe);
-                if (beOn && !floorLocked && mfe >= beTrigAmt) {
-                  pnl = beLockAmt - comm;
+                if (beOn && !floorLocked && mfe >= tradeBeTrig) {
+                  pnl = tradeBeLock - comm;
                   resTag = "BE SAVED";
                 } else {
-                  let rawLoss = risk + comm;
-                  if (fundedDLL > 0 && !fundedDLLHard && dayPnl - rawLoss < -fundedDLL) {
-                    rawLoss = Math.max(0, dayPnl + fundedDLL);
-                  }
-                  pnl = -rawLoss;
+                  pnl = -(tradeRisk + comm);
                   resTag = "LOSS";
                 }
               }
@@ -3538,11 +3547,11 @@
 
         // 2b. Funded DLL Check (Soft & Hard Breach)
         const fundedTradeLoss = cfg.fundedRisk + cfg.commSlippage;
-        if (cfg.fundedDLL > 0 && fundedTradeLoss >= cfg.fundedDLL) {
+        if (cfg.fundedDLL > 0 && (cfg.fundedDLLHard ? fundedTradeLoss >= cfg.fundedDLL : cfg.fundedRisk > cfg.fundedDLL)) {
           alerts.push({
             type: "error",
             icon: "&#9888;",
-            html: `<strong>Funded DLL Breach:</strong> Single loss with fees (${fmtMoney(fundedTradeLoss)}) breaches the ${fmtMoney(cfg.fundedDLL)} ${cfg.fundedDLLHard ? "Hard-Breach " : ""}Funded DLL.`
+            html: `<strong>Funded DLL Breach:</strong> Single loss${cfg.fundedDLLHard ? " with fees (" + fmtMoney(fundedTradeLoss) + ")" : " (" + fmtMoney(cfg.fundedRisk) + ")"} breaches the ${fmtMoney(cfg.fundedDLL)} ${cfg.fundedDLLHard ? "Hard-Breach " : ""}Funded DLL.`
           });
         } else if (cfg.fundedDLL > 0 && cfg.fundedDLLHard && fundedTradeLoss * cfg.maxTradesDay >= cfg.fundedDLL) {
           alerts.push({
@@ -3887,7 +3896,9 @@
           for (let c = 0; c < OPT_FUNDED_RISKS.length; c++) {
             const risk = OPT_FUNDED_RISKS[c];
             const violatesMae = cfg.maeCap > 0 && risk > cfg.maeCap;
-            const violatesFundedDll = cfg.fundedDLL > 0 && (risk + cfg.commSlippage) >= cfg.fundedDLL;
+            const violatesFundedDll = cfg.fundedDLL > 0 && (cfg.fundedDLLHard
+              ? (risk + cfg.commSlippage) >= cfg.fundedDLL
+              : risk > cfg.fundedDLL);
             const exceedsDD = risk >= cfg.fundedDD;
             const legal = !violatesMae && !violatesFundedDll && !exceedsDD;
             const lockReason = violatesMae
