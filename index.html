@@ -1411,7 +1411,7 @@
               </div>
               <div class="input-wrap">
                 <span class="input-prefix">$</span>
-                <input type="number" id="evalFee" class="has-prefix" min="0" max="5000" step="1" value="10" />
+                <input type="number" id="evalFee" class="has-prefix" min="0" max="5000" step="0.5" value="10" />
               </div>
             </div>
             <div class="field">
@@ -1540,13 +1540,21 @@
                 <span class="input-suffix">%</span>
               </div>
             </div>
-            <div class="field field-full">
+            <div class="field">
               <div class="field-label">
-                <span class="label-text">Min Eval Trading Days
+                <span class="label-text">Min Eval Days
                   <button type="button" class="tip-btn" data-tip-title="Minimum Eval Trading Days" data-tip="Minimum separate calendar days required to pass the evaluation." data-tip-ex="Example: 1 allows Apex's 1-day pass; 2 requires at least two sessions (e.g., Topstep 50K).">?</button>
                 </span>
               </div>
               <input type="number" id="evalMinDays" min="1" max="30" step="1" value="1" />
+            </div>
+            <div class="field">
+              <div class="field-label">
+                <span class="label-text">Max Eval Days
+                  <button type="button" class="tip-btn" data-tip-title="Max Eval Trading Days (0 = Unlimited)" data-tip="Hard trading-day deadline before the evaluation expires. Set 21 for a 30-calendar-day access window (Apex 2026 EOD); set 0 for unlimited subscriptions." data-tip-ex="Example: At 21 trading days and 1 trade/day, tiny $200 sizing runs out of time before hitting $3,000.">?</button>
+                </span>
+              </div>
+              <input type="number" id="evalMaxDays" min="0" max="250" step="1" value="0" />
             </div>
           </div>
         </div>
@@ -1743,6 +1751,17 @@
             </div>
             <div class="field">
               <div class="field-label">
+                <span class="label-text">Eval R:R
+                  <button type="button" class="tip-btn" data-tip-title="Evaluation R:R Override (Blank/0 = Base)" data-tip="Optional separate target R:R for evaluations while holding your live expectancy constant via p(R) = (1 + E) / (R + 1). Leave blank to use Baseline R:R." data-tip-ex="Example: Set 3.0R on Apex EOD Eval (1-shot $3K target) while keeping Funded at 1.75R.">?</button>
+                </span>
+              </div>
+              <div class="input-wrap">
+                <input type="number" id="evalRR" class="has-suffix" min="0" max="5" step="0.25" placeholder="Base" value="" />
+                <span class="input-suffix">R</span>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-label">
                 <span class="label-text">Funded Risk
                   <button type="button" class="tip-btn" data-tip-title="Funded Dollar Risk ($)" data-tip="Fixed dollar stop loss per trade in the funded account. Must stay under the MAE Cap and fit the Funded Consistency rule." data-tip-ex="Example: $500 risk at 1.5R ($750 target) stays safely below Apex Legacy's $750 MAE cap and under 30% of the $2,600 safety net.">?</button>
                 </span>
@@ -1750,6 +1769,17 @@
               <div class="input-wrap">
                 <span class="input-prefix">$</span>
                 <input type="number" id="fundedRisk" class="has-prefix" min="50" max="5000" step="25" value="500" />
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-label">
+                <span class="label-text">Funded R:R
+                  <button type="button" class="tip-btn" data-tip-title="Funded R:R Override (Blank/0 = Base)" data-tip="Optional separate target R:R for funded accounts while holding your live expectancy constant. Leave blank to use Baseline R:R." data-tip-ex="Example: Set 1.75R on Apex EOD Funded ($1,750 gross win stays under the 50% consistency cap on $3,600).">?</button>
+                </span>
+              </div>
+              <div class="input-wrap">
+                <input type="number" id="fundedRR" class="has-suffix" min="0" max="5" step="0.25" placeholder="Base" value="" />
+                <span class="input-suffix">R</span>
               </div>
             </div>
             <div class="field">
@@ -2446,7 +2476,7 @@
           name: "Apex 50K Legacy ($10 Promo)",
           instantFunded: false,
           payoutSchedule: "",
-          firstPayoutGoal: 0,
+          firstPayoutGoal: 4100,
           nextPayoutGoal: 0,
           fundedDLL: 0,
           fundedDLLHard: false,
@@ -2462,6 +2492,7 @@
           evalDLL: 0,
           evalConsistency: 0,
           evalMinDays: 1,
+          evalMaxDays: 0,
           fundedDD: 2500,
           fundedDDType: "intraday",
           safetyNet: 2600,
@@ -2472,7 +2503,9 @@
           winRate: 40,
           baseRR: 1.5,
           evalRisk: 1000,
+          evalRR: "",
           fundedRisk: 500,
+          fundedRR: "",
           maxTradesDay: 2,
           commSlippage: 12,
           mfeVolatility: "realistic",
@@ -2485,15 +2518,15 @@
         apexEod: {
           name: "Apex 50K EOD (2026)",
           instantFunded: false,
-          payoutSchedule: "",
-          firstPayoutGoal: 0,
+          payoutSchedule: "1500,1500,2000,2500,2500,3000",
+          firstPayoutGoal: 3600,
           nextPayoutGoal: 0,
           fundedDLL: 1000,
           fundedDLLHard: false,
-          evalFee: 40,
-          activationFee: 85,
+          evalFee: 26.5,
+          activationFee: 129,
           payoutSplit: 100,
-          maxPayout: 2000,
+          maxPayout: 1500,
           maxPayouts: 6,
           simCount: 2000,
           evalTarget: 3000,
@@ -2502,6 +2535,7 @@
           evalDLL: 1000,
           evalConsistency: 0,
           evalMinDays: 1,
+          evalMaxDays: 21,
           fundedDD: 2000,
           fundedDDType: "eod",
           safetyNet: 2100,
@@ -2512,8 +2546,10 @@
           winRate: 40,
           baseRR: 1.5,
           evalRisk: 1000,
-          fundedRisk: 750,
-          maxTradesDay: 2,
+          evalRR: 3,
+          fundedRisk: 1000,
+          fundedRR: 1.75,
+          maxTradesDay: 1,
           commSlippage: 12,
           mfeVolatility: "realistic",
           beTriggerToggle: false,
@@ -2542,6 +2578,7 @@
           evalDLL: 1000,
           evalConsistency: 55,
           evalMinDays: 2,
+          evalMaxDays: 0,
           fundedDD: 2000,
           fundedDDType: "eod",
           safetyNet: 0,
@@ -2552,7 +2589,9 @@
           winRate: 40,
           baseRR: 1.5,
           evalRisk: 1000,
+          evalRR: "",
           fundedRisk: 800,
+          fundedRR: "",
           maxTradesDay: 2,
           commSlippage: 12,
           mfeVolatility: "realistic",
@@ -2582,6 +2621,7 @@
           evalDLL: 0,
           evalConsistency: 0,
           evalMinDays: 1,
+          evalMaxDays: 0,
           fundedDD: 2000,
           fundedDDType: "eod",
           safetyNet: 2100,
@@ -2592,7 +2632,9 @@
           winRate: 40,
           baseRR: 1.5,
           evalRisk: 1000,
+          evalRR: "",
           fundedRisk: 750,
+          fundedRR: "",
           maxTradesDay: 2,
           commSlippage: 12,
           mfeVolatility: "realistic",
@@ -2618,6 +2660,7 @@
           evalDLL: 0,
           evalConsistency: 0,
           evalMinDays: 1,
+          evalMaxDays: 0,
           fundedDD: 1500,
           fundedDDType: "intraday",
           safetyNet: 1600,
@@ -2632,7 +2675,9 @@
           winRate: 40,
           baseRR: 1.5,
           evalRisk: 600,
+          evalRR: "",
           fundedRisk: 600,
+          fundedRR: "",
           maxTradesDay: 1,
           commSlippage: 12,
           mfeVolatility: "realistic",
@@ -2753,6 +2798,7 @@
           evalDLL: Math.max(0, n("evalDLL", 0)),
           evalConsistency: Math.min(100, Math.max(0, n("evalConsistency", 0))),
           evalMinDays: Math.max(1, Math.round(n("evalMinDays", 1))),
+          evalMaxDays: Math.max(0, Math.round(n("evalMaxDays", 0))),
 
           fundedDD: Math.max(100, n("fundedDD", 2500)),
           fundedDDType: $("fundedDDType").value,
@@ -2769,7 +2815,9 @@
           winRate: Math.min(90, Math.max(5, n("winRate", 40))),
           baseRR: Math.max(0.5, Math.min(5, n("baseRR", 1.5))),
           evalRisk: Math.max(25, n("evalRisk", 1000)),
+          evalRR: n("evalRR", 0) > 0 ? Math.max(0.5, Math.min(5, n("evalRR", 1.5))) : Math.max(0.5, Math.min(5, n("baseRR", 1.5))),
           fundedRisk: Math.max(25, n("fundedRisk", 500)),
+          fundedRR: n("fundedRR", 0) > 0 ? Math.max(0.5, Math.min(5, n("fundedRR", 1.5))) : Math.max(0.5, Math.min(5, n("baseRR", 1.5))),
           maxTradesDay: Math.max(1, Math.min(10, Math.round(n("maxTradesDay", 2)))),
           commSlippage: Math.max(0, n("commSlippage", 12)),
 
@@ -2790,12 +2838,12 @@
         const p0 = cfg.winRate / 100;
         cfg.liveExpR = cfg.lockBreakeven ? 0 : (p0 * cfg.baseRR - (1 - p0));
 
-        // Payout 1 profit requirement (explicit override takes precedence over legacy auto-formula)
+        // Payout 1 profit requirement (Safety Net must remain intact after withdrawal)
         const cap1 = getPayoutCap(cfg, 0);
         cfg.firstPayoutReq = cfg.firstPayoutGoal > 0
           ? cfg.firstPayoutGoal
           : (cfg.safetyNet > 0
-              ? cfg.safetyNet + Math.max(0, cap1 - 500)
+              ? cfg.safetyNet + cap1
               : cap1 * 2);
 
         // Permanent floor level once safety net triggers
@@ -2822,10 +2870,10 @@
         appState.activePreset = key;
         const fields = [
           "evalFee", "activationFee", "payoutSplit", "maxPayout", "payoutSchedule", "maxPayouts", "simCount",
-          "evalTarget", "evalDD", "evalDDType", "evalDLL", "evalConsistency", "evalMinDays",
+          "evalTarget", "evalDD", "evalDDType", "evalDLL", "evalConsistency", "evalMinDays", "evalMaxDays",
           "fundedDD", "fundedDDType", "safetyNet", "firstPayoutGoal", "nextPayoutGoal",
           "fundedDLL", "fundedConsistency", "maeCap",
-          "fundedMinDays", "minQualProfit", "winRate", "baseRR", "evalRisk", "fundedRisk",
+          "fundedMinDays", "minQualProfit", "winRate", "baseRR", "evalRisk", "evalRR", "fundedRisk", "fundedRR",
           "maxTradesDay", "commSlippage", "mfeVolatility", "beTriggerR", "beLockOffset"
         ];
         fields.forEach((f) => {
@@ -2843,7 +2891,7 @@
       function resetStrategyDefaults() {
         const p = PRESETS[appState.activePreset] || PRESETS.apexLegacy;
         const strategyFields = [
-          "winRate", "baseRR", "evalRisk", "fundedRisk", "maxTradesDay", "commSlippage"
+          "winRate", "baseRR", "evalRisk", "evalRR", "fundedRisk", "fundedRR", "maxTradesDay", "commSlippage"
         ];
         strategyFields.forEach((f) => {
           if ($(f) && p[f] !== undefined) $(f).value = p[f];
@@ -2992,7 +3040,7 @@
         let bestDay = 0;
         let days = 0;
         let trades = 0;
-        const MAX_DAYS = 160;
+        const MAX_DAYS = cfg.evalMaxDays > 0 ? cfg.evalMaxDays : 160;
 
         const log = record ? [{ t: 0, day: 0, res: "START", mfe: 0, pnl: 0, eq: 0, fl: floor, locked: false, payout: false }] : null;
 
@@ -3026,7 +3074,24 @@
             if (dll > 0) {
               tradeRisk = Math.min(tradeRisk, Math.max(1, dll + dayPnl - comm));
             }
-            const tradeReward = tradeRisk * rr;
+            const curEffTarget = consFrac < 0.999 ? Math.max(target, Math.max(bestDay, dayPnl) / consFrac) : target;
+            const remToPass = curEffTarget - eq;
+            let tradeReward = tradeRisk * rr;
+            let tradeP = pWin;
+            let rewardTrimmed = false;
+            if (remToPass > 1e-6 && (tradeReward - comm) > remToPass + 1e-6) {
+              const wouldExceedCons = consFrac < 0.999 && (dayPnl + remToPass) > (curEffTarget * consFrac + 1e-6);
+              if (!wouldExceedCons) {
+                tradeReward = remToPass + comm;
+                const effRR = tradeReward / tradeRisk;
+                const impliedExp = pWin * rr - (1 - pWin);
+                tradeP = Math.min(0.96, Math.max(0.04, (1 + impliedExp) / (effRR + 1)));
+                rewardTrimmed = true;
+              }
+            }
+            const activeBe = (beParams.active && !rewardTrimmed)
+              ? beParams
+              : { active: false, clipProb: 0, saveAcceptProb: 0 };
             const tradeBeTrig = cfg.beTriggerR * tradeRisk;
             const tradeBeLock = cfg.beLockOffset * tradeRisk;
 
@@ -3034,7 +3099,7 @@
             let pnl = 0;
             let mfe = 0;
             let resTag = "LOSS";
-            const isWin = rand() < pWin;
+            const isWin = rand() < tradeP;
 
             if (isWin) {
               let retestHandled = false;
@@ -3048,7 +3113,7 @@
                     peak = prevEq + mfe;
                     floor = Math.max(floor, peak - maxDD);
                   }
-                  if (beParams.active && mfe >= tradeBeTrig && prevEq + tradeBeLock > floor + 1e-6) {
+                  if (activeBe.active && mfe >= tradeBeTrig && prevEq + tradeBeLock > floor + 1e-6) {
                     pnl = tradeBeLock - comm;
                     resTag = "BE SAVED";
                   } else {
@@ -3060,7 +3125,7 @@
               }
 
               if (!retestHandled) {
-                if (beParams.active && rand() < beParams.clipProb) {
+                if (activeBe.active && rand() < activeBe.clipProb) {
                   mfe = tradeBeTrig;
                   if (isIntraday && prevEq + mfe > peak) {
                     peak = prevEq + mfe;
@@ -3084,7 +3149,7 @@
                 peak = prevEq + mfe;
                 floor = Math.max(floor, peak - maxDD);
               }
-              if (beParams.active && mfe >= tradeBeTrig && (beParams.saveAcceptProb >= 1 || rand() < beParams.saveAcceptProb)) {
+              if (activeBe.active && mfe >= tradeBeTrig && (activeBe.saveAcceptProb >= 1 || rand() < activeBe.saveAcceptProb)) {
                 pnl = tradeBeLock - comm;
                 resTag = "BE SAVED";
               } else {
@@ -3218,10 +3283,15 @@
           let dayPnl = 0;
           const curPayoutCap = getPayoutCap(cfg, payouts);
           const nextGoalProfit = cfg.nextPayoutGoal > 0 ? cfg.nextPayoutGoal : curPayoutCap;
+          const minPostPayoutBal = hasSafetyLock ? safetyNet : (floor + 150);
 
           const baseCycleTarget = payouts === 0
             ? firstPayoutReq
-            : Math.max(cycleStartEq + nextGoalProfit, floor + curPayoutCap + 150);
+            : (cfg.nextPayoutGoal > 0
+                ? Math.max(cycleStartEq + cfg.nextPayoutGoal, minPostPayoutBal + curPayoutCap)
+                : (hasSafetyLock
+                    ? Math.max(cycleStartEq, minPostPayoutBal + curPayoutCap)
+                    : Math.max(cycleStartEq + curPayoutCap, minPostPayoutBal + curPayoutCap)));
           const cycleProfit = eq - cycleStartEq;
           const effTargetProfit = consFrac < 0.999
             ? Math.max(baseCycleTarget - cycleStartEq, cycleBestDay / consFrac)
@@ -3269,6 +3339,7 @@
             }
           } else {
             // Normal trading session
+            const safeDayCap = Math.max(0, baseCycleTarget - cycleStartEq) * consFrac;
             for (let tr = 0; tr < maxTrDay; tr++) {
               const remBuf = eq - floor;
               if (remBuf <= comm + 1e-6) {
@@ -3279,7 +3350,6 @@
                 if (remDll <= comm + 1e-6) break;
                 if (tr > 0 && remDll < risk + comm - 1e-6) break;
               }
-              trades++;
               const useCompressed = compressOn && !floorLocked;
               const activeRR = useCompressed ? 1.0 : rr;
               const activeP = useCompressed ? pWin1to1 : pWinMain;
@@ -3288,6 +3358,10 @@
                 tradeRisk = Math.min(tradeRisk, Math.max(1, fundedDLL + dayPnl - comm));
               }
               const reward = tradeRisk * activeRR;
+              if (tr > 0 && consFrac < 0.999 && dayPnl > 0 && (dayPnl + reward - comm) > safeDayCap + 1e-6) {
+                break;
+              }
+              trades++;
               let tradeP = activeP;
               let hardDllTruncated = false;
               let hardDllLoss = 0;
@@ -3378,7 +3452,6 @@
               }
 
               // Smart daily stop if hitting consistency ceiling for the base payout target
-              const safeDayCap = (baseCycleTarget - cycleStartEq) * consFrac;
               if (consFrac < 0.999 && dayPnl >= safeDayCap - 1e-6) {
                 break;
               }
@@ -3502,8 +3575,8 @@
         const cfg = getConfig();
         syncSidebarReadouts();
 
-        const evalRes = runEvalBatch(cfg, cfg.evalRisk, cfg.baseRR, cfg.simCount, 0, 40, true);
-        const fundedRes = runFundedBatch(cfg, cfg.fundedRisk, cfg.baseRR, cfg.simCount, 0, 40, true);
+        const evalRes = runEvalBatch(cfg, cfg.evalRisk, cfg.evalRR, cfg.simCount, 0, 40, true);
+        const fundedRes = runFundedBatch(cfg, cfg.fundedRisk, cfg.fundedRR, cfg.simCount, 0, 40, true);
 
         const netEv = fundedRes.expTotalCash - evalRes.costToFund;
         const roi = (Number.isFinite(evalRes.costToFund) && evalRes.costToFund > 0)
@@ -3617,10 +3690,11 @@
           });
         }
 
-        // 3. Funded Consistency Inflation Trap
-        const fundedWin = cfg.fundedRisk * cfg.baseRR;
+        // 3. Funded Consistency Inflation Trap (Single-Trade & Multi-Trade Day)
+        const fundedWin = cfg.fundedRisk * cfg.fundedRR;
         if (cfg.fundedConsistency > 0) {
           const maxSafeDay = cfg.firstPayoutReq * (cfg.fundedConsistency / 100);
+          const maxMultiDay = fundedWin * cfg.maxTradesDay;
           if (fundedWin > maxSafeDay + 1) {
             const inflated = fundedWin / (cfg.fundedConsistency / 100);
             alerts.push({
@@ -3628,11 +3702,18 @@
               icon: "&#9888;",
               html: `<strong>Funded Consistency Trap:</strong> One ${fmtMoney(fundedWin)} win exceeds ${cfg.fundedConsistency}% of ${fmtMoney(cfg.firstPayoutReq)} (${fmtMoney(maxSafeDay)}), inflating required profit to <strong>${fmtMoney(inflated)}</strong> (+${fmtMoney(inflated - cfg.firstPayoutReq)} extra).`
             });
+          } else if (cfg.maxTradesDay > 1 && maxMultiDay > maxSafeDay + 1) {
+            const inflatedMulti = maxMultiDay / (cfg.fundedConsistency / 100);
+            alerts.push({
+              type: "warn",
+              icon: "&#9888;",
+              html: `<strong>Multi-Trade Consistency Trap:</strong> ${cfg.maxTradesDay} full wins in one day (${fmtMoney(maxMultiDay)}) breaches ${cfg.fundedConsistency}% of ${fmtMoney(cfg.firstPayoutReq)} (${fmtMoney(maxSafeDay)}), inflating required profit to <strong>${fmtMoney(inflatedMulti)}</strong>. Stop after 1 win or set Max Trades/Day to 1.`
+            });
           }
         }
 
         // 4. Eval Consistency Inflation Trap
-        const evalWin = cfg.evalRisk * cfg.baseRR;
+        const evalWin = cfg.evalRisk * cfg.evalRR;
         if (!cfg.instantFunded && cfg.evalConsistency > 0) {
           const maxSafeEvalDay = cfg.evalTarget * (cfg.evalConsistency / 100);
           if (evalWin > maxSafeEvalDay + 1) {
@@ -3655,27 +3736,27 @@
         }
 
         // 5b. Full-Send Intraday Retest Trap Warning: r(R+1) > D
-        const evalMaxSwing = cfg.evalRisk * (cfg.baseRR + 1);
+        const evalMaxSwing = cfg.evalRisk * (cfg.evalRR + 1);
         if (!cfg.instantFunded && cfg.evalDDType === "intraday" && cfg.winRetestPhysics && evalMaxSwing > cfg.evalDD + 1) {
-          const safeMaxRisk = Math.floor(cfg.evalDD / (cfg.baseRR + 1));
-          const killInfo = calcWinRetestKillProb(cfg.evalRisk, cfg.evalRisk * cfg.baseRR, 0, 0, -cfg.evalDD, cfg.evalDD, Infinity, cfg.mfeMeanFrac);
+          const safeMaxRisk = Math.floor(cfg.evalDD / (cfg.evalRR + 1));
+          const killInfo = calcWinRetestKillProb(cfg.evalRisk, cfg.evalRisk * cfg.evalRR, 0, 0, -cfg.evalDD, cfg.evalDD, Infinity, cfg.mfeMeanFrac);
           alerts.push({
             type: "warn",
             icon: "&#9888;",
-            html: `<strong>Intraday Eval Retest Trap:</strong> Max trade swing r(R+1) = <strong>${fmtMoney(evalMaxSwing)}</strong> exceeds your ${fmtMoney(cfg.evalDD)} Intraday DD (~${fmtPct(killInfo.killProb, 1)} fresh-account win liquidation risk). Max mid-trade immune risk at ${cfg.baseRR}R is <strong>${fmtMoney(safeMaxRisk)}</strong>.`
+            html: `<strong>Intraday Eval Retest Trap:</strong> Max trade swing r(R+1) = <strong>${fmtMoney(evalMaxSwing)}</strong> exceeds your ${fmtMoney(cfg.evalDD)} Intraday DD (~${fmtPct(killInfo.killProb, 1)} fresh-account win liquidation risk). Max mid-trade immune risk at ${cfg.evalRR}R is <strong>${fmtMoney(safeMaxRisk)}</strong>.`
           });
         }
 
         // 5c. Funded Intraday Retest Trap Warning: r(R+1) > Funded DD
-        const fundedMaxSwing = cfg.fundedRisk * (cfg.baseRR + 1);
+        const fundedMaxSwing = cfg.fundedRisk * (cfg.fundedRR + 1);
         if (cfg.fundedDDType === "intraday" && cfg.winRetestPhysics && fundedMaxSwing > cfg.fundedDD + 1) {
-          const safeMaxFunded = Math.floor(cfg.fundedDD / (cfg.baseRR + 1));
+          const safeMaxFunded = Math.floor(cfg.fundedDD / (cfg.fundedRR + 1));
           const fFloorCap = cfg.safetyNet > 0 ? cfg.lockFloor : 0;
-          const fKill = calcWinRetestKillProb(cfg.fundedRisk, cfg.fundedRisk * cfg.baseRR, 0, 0, -cfg.fundedDD, cfg.fundedDD, fFloorCap, cfg.mfeMeanFrac);
+          const fKill = calcWinRetestKillProb(cfg.fundedRisk, cfg.fundedRisk * cfg.fundedRR, 0, 0, -cfg.fundedDD, cfg.fundedDD, fFloorCap, cfg.mfeMeanFrac);
           alerts.push({
             type: "warn",
             icon: "&#9888;",
-            html: `<strong>Funded Intraday Retest Trap:</strong> Max swing r(R+1) = <strong>${fmtMoney(fundedMaxSwing)}</strong> exceeds your ${fmtMoney(cfg.fundedDD)} Funded Intraday DD (~${fmtPct(fKill.killProb, 1)} fresh-account win liquidation risk). Max mid-trade immune risk at ${cfg.baseRR}R is <strong>${fmtMoney(safeMaxFunded)}</strong>.`
+            html: `<strong>Funded Intraday Retest Trap:</strong> Max swing r(R+1) = <strong>${fmtMoney(fundedMaxSwing)}</strong> exceeds your ${fmtMoney(cfg.fundedDD)} Funded Intraday DD (~${fmtPct(fKill.killProb, 1)} fresh-account win liquidation risk). Max mid-trade immune risk at ${cfg.fundedRR}R is <strong>${fmtMoney(safeMaxFunded)}</strong>.`
           });
         }
 
@@ -3725,8 +3806,8 @@
         }
 
         const leadText = cfg.instantFunded
-          ? `Instant Funded mode skips evaluations for a flat <strong>${fmtMoney(cfg.activationFee)}</strong> upfront fee. At ${fmtMoney(cfg.fundedRisk)} @ ${cfg.baseRR}R, <strong>${fmtPct(fundedRes.pay1Rate, 1)}</strong> of accounts clear the ${fmtMoney(cfg.firstPayoutReq)} Payout #1 goal and average <strong>${fundedRes.avgPayouts.toFixed(2)}</strong> lifetime payouts.`
-          : `Your evaluation sizing (${fmtMoney(cfg.evalRisk)} @ ${cfg.baseRR}R) passes at <strong>${fmtPct(evalRes.passRate, 1)}</strong> versus the continuous small-bet baseline of <strong>${fmtPct(rwEval, 1)}</strong>. Once funded, <strong>${fmtPct(fundedRes.pay1Rate, 1)}</strong> of accounts reach Payout #1 and average <strong>${fundedRes.avgPayouts.toFixed(2)}</strong> lifetime payouts.`;
+          ? `Instant Funded mode skips evaluations for a flat <strong>${fmtMoney(cfg.activationFee)}</strong> upfront fee. At ${fmtMoney(cfg.fundedRisk)} @ ${cfg.fundedRR}R, <strong>${fmtPct(fundedRes.pay1Rate, 1)}</strong> of accounts clear the ${fmtMoney(cfg.firstPayoutReq)} Payout #1 goal and average <strong>${fundedRes.avgPayouts.toFixed(2)}</strong> lifetime payouts.`
+          : `Your evaluation sizing (${fmtMoney(cfg.evalRisk)} @ ${cfg.evalRR}R) passes at <strong>${fmtPct(evalRes.passRate, 1)}</strong> versus the continuous small-bet baseline of <strong>${fmtPct(rwEval, 1)}</strong>. Once funded (${fmtMoney(cfg.fundedRisk)} @ ${cfg.fundedRR}R), <strong>${fmtPct(fundedRes.pay1Rate, 1)}</strong> of accounts reach Payout #1 and average <strong>${fundedRes.avgPayouts.toFixed(2)}</strong> lifetime payouts.`;
         $("verdictBody").innerHTML = `${leadText} ${bottleneck}`;
       }
 
@@ -3953,14 +4034,14 @@
           bestEvalByRow.push(rowBestEval);
         }
 
-        // 2. Scan Funded Grid (paired with same-R:R Eval cost for realistic single-R:R Net EV)
-        let bestFunded = { risk: cfg.fundedRisk, rr: cfg.baseRR, expTotalCash: -1, pay1Rate: 0, netEv: -Infinity, legal: true, pairedEval: bestEval };
+        // 2. Scan Funded Grid (paired with global optimal Eval cost so phases optimize independently)
+        let bestFunded = { risk: cfg.fundedRisk, rr: cfg.fundedRR, expTotalCash: -1, pay1Rate: 0, netEv: -Infinity, legal: true, pairedEval: bestEval };
         const fundedGrid = [];
         for (let r = 0; r < OPT_RRS.length; r++) {
           const rr = OPT_RRS[r];
           const rowEval = cfg.instantFunded
             ? { risk: cfg.evalRisk, rr, costToFund: cfg.activationFee, passRate: 1.0, legal: true }
-            : (bestEvalByRow[r] || bestEval);
+            : bestEval;
           const row = [];
           for (let c = 0; c < OPT_FUNDED_RISKS.length; c++) {
             const risk = OPT_FUNDED_RISKS[c];
@@ -4050,8 +4131,8 @@
             const cell = grid[r][c];
             const isOpt = cell.legal && cell.risk === best.risk && cell.rr === best.rr;
             const isCur = isEval
-              ? (Math.abs(cell.risk - cfg.evalRisk) < 1 && Math.abs(cell.rr - cfg.baseRR) < 0.01)
-              : (Math.abs(cell.risk - cfg.fundedRisk) < 1 && Math.abs(cell.rr - cfg.baseRR) < 0.01);
+              ? (Math.abs(cell.risk - cfg.evalRisk) < 1 && Math.abs(cell.rr - cfg.evalRR) < 0.01)
+              : (Math.abs(cell.risk - cfg.fundedRisk) < 1 && Math.abs(cell.rr - cfg.fundedRR) < 0.01);
 
             const cls = ["hm-cell"];
             if (isOpt) cls.push("optimal");
@@ -4122,15 +4203,14 @@
               toast(`Locked: ${cell.lockReason}`, "err");
               return;
             }
-            // Adjust win rate cleanly if constant-expectancy is on so the user's skill stays preserved at the new R:R
-            if (!cfg.lockBreakeven && constExp && Math.abs(cell.rr - cfg.baseRR) > 0.01) {
-              $("baseRR").value = cell.rr;
-              $("winRate").value = parseFloat((cell.pWin * 100).toFixed(2));
+            if (!constExp) $("baseRR").value = cell.rr;
+            if (isEval) {
+              $("evalRisk").value = cell.risk;
+              $("evalRR").value = cell.rr;
             } else {
-              $("baseRR").value = cell.rr;
+              $("fundedRisk").value = cell.risk;
+              $("fundedRR").value = cell.rr;
             }
-            if (isEval) $("evalRisk").value = cell.risk;
-            else $("fundedRisk").value = cell.risk;
             hideTooltip();
             runAllAnalytics(false);
             toast(`Applied ${isEval ? "Eval" : "Funded"} ${fmtMoney(cell.risk)} @ ${cell.rr}R`);
@@ -4169,7 +4249,7 @@
         const altCfg = Object.assign({}, cfg, {
           fundedDDType: cfg.fundedDDType === "intraday" ? "eod" : "intraday"
         });
-        const altRes = runFundedBatch(altCfg, altCfg.fundedRisk, altCfg.baseRR, 600, 777, 0, true);
+        const altRes = runFundedBatch(altCfg, altCfg.fundedRisk, altCfg.fundedRR, 600, 777, 0, true);
         const diffPts = (altRes.pay1Rate - currentFundedRes.pay1Rate) * 100;
         const altLabel = altCfg.fundedDDType === "eod" ? "EOD" : "Intraday";
         const cls = diffPts >= 0 ? "text-emerald" : "text-rose";
@@ -4543,11 +4623,12 @@
         const rand = mulberry32(appState.seed + 9001);
 
         // Build realistic single-cycle outcome pools (eval attempts until funded -> funded lifecycle)
-        const pMain = effectiveWinRate(cfg, cfg.baseRR, true);
+        const pEval = effectiveWinRate(cfg, cfg.evalRR, true);
+        const pFund = effectiveWinRate(cfg, cfg.fundedRR, true);
         const sampleOneAccountCycle = (evalR, fundR) => {
           if (cfg.instantFunded) {
             const fees = cfg.activationFee;
-            const fr = simulateFundedPath(cfg, fundR, cfg.baseRR, pMain, rand, false);
+            const fr = simulateFundedPath(cfg, fundR, cfg.fundedRR, pFund, rand, false);
             return { net: fr.totalCash - fees, cash: fr.totalCash, fees, paid: fr.payouts > 0 ? 1 : 0 };
           }
           let fees = 0;
@@ -4555,10 +4636,10 @@
           while (tries < 60) {
             tries++;
             fees += cfg.evalFee;
-            const er = simulateEvalPath(cfg, evalR, cfg.baseRR, pMain, rand, false);
+            const er = simulateEvalPath(cfg, evalR, cfg.evalRR, pEval, rand, false);
             if (er.passed) {
               fees += cfg.activationFee;
-              const fr = simulateFundedPath(cfg, fundR, cfg.baseRR, pMain, rand, false);
+              const fr = simulateFundedPath(cfg, fundR, cfg.fundedRR, pFund, rand, false);
               return { net: fr.totalCash - fees, cash: fr.totalCash, fees, paid: fr.payouts > 0 ? 1 : 0 };
             }
           }
@@ -4606,27 +4687,18 @@
             nets[c] = totNet;
             sumNet += totNet;
             if (totCash <= 0.01) zeroPayCnt++;
-            if (cfg.instantFunded) {
-              // Simulate consecutive reloads until landing 1st payout (single slot vs correlated N-batch)
-              const batchCost = mode === "independent" ? cfg.activationFee : cfg.activationFee * N;
-              const poolRef = mode === "copyLow" ? lowPool : optPool;
-              let spent = 0;
-              let gotPaid = false;
-              for (let attempt = 0; attempt < 60; attempt++) {
-                spent += batchCost;
-                const p = poolRef[Math.floor(rand() * POOL)];
-                if (p.paid > 0) {
-                  gotPaid = true;
-                  break;
-                }
-              }
-              feeBurns[c] = spent;
-              if (!gotPaid || spent > bankroll) wipeoutCnt++;
-            } else {
-              feeBurns[c] = totFees;
-              // Wipeout if worst upfront fee burn (or negative net) exceeds dedicated bankroll budget
-              if (totFees > bankroll || totNet < -bankroll) wipeoutCnt++;
+            // Simulate consecutive reloads until landing 1st payout (1-slot reload for independent vs N-batch reload for copy)
+            let spent = totFees;
+            let gotPaid = totCash > 0.01;
+            const poolRef = mode === "copyLow" ? lowPool : optPool;
+            const reloadMult = mode === "independent" ? 1 : N;
+            for (let attempt = 0; !gotPaid && attempt < 60; attempt++) {
+              const p = poolRef[Math.floor(rand() * POOL)];
+              spent += p.fees * reloadMult;
+              if (p.paid > 0) gotPaid = true;
             }
+            feeBurns[c] = spent;
+            if (!gotPaid || spent > bankroll) wipeoutCnt++;
           }
 
           const sortedNets = Array.from(nets).sort((a, b) => a - b);
@@ -4978,17 +5050,17 @@
           if (!appState.lastOpt) return;
           const { bestEval, bestFunded, constExp, cfg } = appState.lastOpt;
           const pairedEval = bestFunded.pairedEval || bestEval;
-          if (!cfg.instantFunded) $("evalRisk").value = pairedEval.risk;
-          $("fundedRisk").value = bestFunded.risk;
-          $("baseRR").value = bestFunded.rr;
-          if (!cfg.lockBreakeven && constExp && Math.abs(bestFunded.rr - cfg.baseRR) > 0.01) {
-            const pNew = effectiveWinRate(cfg, bestFunded.rr, true);
-            $("winRate").value = parseFloat((pNew * 100).toFixed(2));
+          if (!cfg.instantFunded) {
+            $("evalRisk").value = pairedEval.risk;
+            $("evalRR").value = pairedEval.rr;
           }
+          $("fundedRisk").value = bestFunded.risk;
+          $("fundedRR").value = bestFunded.rr;
+          if (!constExp) $("baseRR").value = bestFunded.rr;
           runAllAnalytics(false);
           toast(cfg.instantFunded
             ? `Applied Optimal Funded: ${fmtMoney(bestFunded.risk)} @ ${bestFunded.rr}R`
-            : `Applied Optimal: Eval ${fmtMoney(pairedEval.risk)} | Funded ${fmtMoney(bestFunded.risk)} @ ${bestFunded.rr}R`);
+            : `Applied Optimal: Eval ${fmtMoney(pairedEval.risk)} @ ${pairedEval.rr}R | Funded ${fmtMoney(bestFunded.risk)} @ ${bestFunded.rr}R`);
         });
 
         // Tab 3: Playback & Quick A/B Toggles
